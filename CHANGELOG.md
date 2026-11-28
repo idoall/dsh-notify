@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). GitHub Releases use the same bilingual layout as [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.1.6-alpha.1).
 
+## [0.6.0] - 2026-11-28
+
+### Added
+
+- **The subtask switch now covers subagent sessions.** `subtaskNotify` used to gate only background jobs and workflows; subagent completions were unconditionally silent even though the settings row said otherwise. When the switch is on, each finished child session becomes one `子任务完成` card (or `子任务失败` for an error), with the label the parent recorded in `subagent/catalog` as its body and the child session as its target. Off stays the default, so the page announces the main task only.
+
+### Fixed
+
+- **An auto-continuing goal no longer raises one completion card per round.** A goal that stays `armed` keeps starting another round; each round's `turn/end` plus native `idle` looked exactly like a finished task, so a long anchor session produced a green card for every round. The host now follows `goal/activation-changed`: while a goal is armed, a round end is an intermediate idle and is dropped; the card appears after the goal disarms and the final turn ends. The same rule applies to the race where the next round starts in a later stack instead of synchronously.
+- **A stopped goal no longer masquerades as 任务完成.** When the model or a supervisor blocks the goal, the turn that stops is announced once as `任务受阻` with the recorded reason (and an error tone) instead of a green completion; a deliberate pause or clear stays silent.
+- **A parent completion waits for its running subagents.** The async `subagent` tool returns before the child ends, so a parent can reach `idle` while its child still works. The parent's card is now held until the last child stops; if the parent wakes to consume the child result, the held card is cancelled, otherwise it is released once after a short settle window. A subagent that only runs inline (parent stays running) is unchanged.
+- **Deferred completions can no longer be stranded by an ended goal.** The legacy engaged-goal hold is retained for hosts without `agent/status`; on lifecycle-capable hosts a disarm edge now clears an intermediate candidate instead of leaving it queued behind a goal that already stopped.
+
+### Verified
+
+- Static checks, **137 automated tests**, build and package checks pass. New coverage: goal-armed rounds stay silent while the disarmed final turn announces exactly once; a blocked goal reports `任务受阻` with its reason while a pause stays silent; a parent completion waits for a running child and is cancelled when the parent resumes; the subtask switch keeps subagent turns silent by default and, when enabled, emits one labelled card with a stable identity across `agent/error` and its later `turn/end`.
+
 ## [0.5.2] - 2026-11-24
 
 ### Fixed

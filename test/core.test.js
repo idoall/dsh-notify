@@ -6,6 +6,36 @@ test('approval merge uses asked id and request always advances waterfall', () =>
   const r = new EventReducer(() => 1); const a = r.approvalAsked({ id: 'a', title: 'x' }); const b = r.approvalAsked({ id: 'a', title: 'y' }); let next = 0;
   r.approvalRequest(() => next++); assert.equal(a.eventId, b.eventId); assert.equal(next, 1); assert.equal(r.approvalDecided('a').phase, 'settled');
 });
+test('an opted-in subagent turn becomes a labelled subtask card, and a failure keeps one identity', () => {
+  const r = new EventReducer(() => 1);
+  assert.equal(r.turnEnd({ sessionId: 'child', turn: 1, reason: 'completed', origin: 'subagent' }), null, 'subtasks are silent by default');
+  assert.equal(r.records.size, 0);
+
+  const done = r.turnEnd({ sessionId: 'child', turn: 2, reason: 'completed', origin: 'subagent', label: 'R1 基线复核' }, { subagentNotify: true });
+  assert.equal(done.kind, 'subagent-end');
+  assert.equal(done.title, '子任务完成');
+  assert.equal(done.body, 'R1 基线复核');
+  assert.equal(done.mergeKey, 'subagent:child:2');
+
+  const failed = r.agentError({ sessionId: 'child', turn: 3, message: 'boom' }, { subagent: true, label: 'R3 决策四段' });
+  assert.equal(failed.kind, 'failed');
+  assert.equal(failed.body, 'boom');
+  const end = r.turnEnd({ sessionId: 'child', turn: 3, reason: { kind: 'error' }, origin: 'subagent', label: 'R3 决策四段' }, { subagentNotify: true });
+  assert.equal(end.eventId, failed.eventId, 'the later turn end updates the failure card');
+  assert.equal(end.body, 'boom', 'the label must not overwrite the error the first card already delivered');
+  assert.equal(r.records.size, 2, 'the opted-in completion and failure stay two cards');
+});
+
+test('a blocked goal card merges with the same turn error card, and an update is still redacted', () => {
+  const r = new EventReducer(() => 1);
+  const failed = r.agentError({ sessionId: 's', turn: 7, message: 'boom' });
+  const blocked = r.turnEnd({ sessionId: 's', turn: 7, reason: { kind: 'completed' }, goalStop: { state: 'blocked', reason: '/private/tmp/eval 评估器超时 token=abc' } });
+  assert.equal(blocked.eventId, failed.eventId, 'the turn already has a failure card: update it instead of adding a second');
+  assert.equal(blocked.title, '任务受阻');
+  assert.equal(blocked.body, '[path] 评估器超时 [redacted]', 'the update path is redacted like a first arrival');
+  assert.equal(r.records.size, 1);
+});
+
 test('questions and terminal events bind exact session turn', () => {
   const r = new EventReducer(() => 1); assert.equal(r.question({ sessionId: 's', callId: 'c', intent: { kind: 'plan-review' } }).kind, 'plan-review');
   assert.equal(r.turnEnd({ sessionId: 's', turn: 2, reason: 'blocked' }), null);

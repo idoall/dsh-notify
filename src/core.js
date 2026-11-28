@@ -64,7 +64,12 @@ export class EventReducer {
       // An interrupted turn emits no `approval/decided`, so a replay re-asks an interaction the user
       // already settled. A resolved interaction stays resolved; a replay of it is not news.
       if (existing.phase !== 'open' && (input.phase ?? 'settled') === 'open') return null;
-      return Object.assign(existing, input, { eventId: existing.eventId });
+      const patch = { ...input, eventId: existing.eventId };
+      // An update must go through the same redaction as a first arrival, and an empty follow-up body
+      // (a `turn/end` that carried no message) must not erase the error the immediate card already had.
+      if (patch.body === undefined || patch.body === '') delete patch.body;
+      else patch.body = sanitizeBody(patch.body, input.verbosity);
+      return Object.assign(existing, patch);
     }
     const record = { eventId: this.makeId(), kind: input.kind, mergeKey: input.mergeKey, sessionId: input.sessionId, title: sanitizeBody(input.title || input.kind), body: sanitizeBody(input.body, input.verbosity), at: this.now(), phase: input.phase || 'settled', outcome: input.outcome, deepLink: input.deepLink, ...(Number.isSafeInteger(input.turn) && input.turn > 0 ? { turn: input.turn } : {}) };
     this.records.set(input.mergeKey, record);
@@ -148,13 +153,39 @@ export class EventReducer {
     }
     return expired;
   }
-  turnEnd(event) {
-    if (event.origin === 'subagent' || !isNotifiableEnd(event.reason)) return null;
-    const reason = typeof event.reason === 'string' ? event.reason : event.reason.kind;
+  turnEnd(event, options = {}) {
+    const reason = isNotifiableEnd(event.reason) ? (typeof event.reason === 'string' ? event.reason : event.reason.kind) : undefined;
     const failed = reason === 'error';
+    // A subagent turn is a subtask, not the main task: it stays silent unless the user opted into
+    // subtask notifications. The label comes from the parent's `subagent/catalog` record.
+    if (event.origin === 'subagent') {
+      if (!isNotifiableEnd(event.reason) || options.subagentNotify !== true) return null;
+      const label = event.label || options.label;
+      const key = `subagent:${event.sessionId}:${event.turn}`;
+      // A label is a title-grade hint, not an error detail: never let it overwrite the message an
+      // earlier `agent/error` already delivered on this card.
+      const body = failed
+        ? (event.body || event.reason?.error?.message || (this.records.get(key)?.body ? undefined : label))
+        : (label || event.body);
+      return this.upsert({ kind: failed ? 'failed' : 'subagent-end', mergeKey: key, sessionId: event.sessionId, title: failed ? '子任务失败' : '子任务完成', body, phase: 'settled', outcome: reason, turn: event.turn });
+    }
+    // A goal that had to stop is not a completion, but it still ends the main task the human was
+    // waiting on. Report the state and the supervisor/model reason instead of a green 任务完成.
+    if (event.goalStop?.state === 'blocked') {
+      // If an error already produced this turn's card, update that card instead of adding a second.
+      const failKey = `fail:${event.sessionId}:${event.turn}`;
+      const key = failed || this.records.has(failKey) ? failKey : `turn:${event.sessionId}:${event.turn}`;
+      return this.upsert({ kind: 'failed', mergeKey: key, sessionId: event.sessionId, title: '任务受阻', body: event.goalStop.reason || event.body, phase: 'settled', outcome: 'blocked', turn: event.turn });
+    }
+    if (!isNotifiableEnd(event.reason)) return null;
     return this.upsert({ kind: failed ? 'failed' : 'completed', mergeKey: `${failed ? 'fail' : 'turn'}:${event.sessionId}:${event.turn}`, sessionId: event.sessionId, title: failed ? '运行失败' : '任务完成', body: event.body || event.reason?.error?.message, phase: 'settled', outcome: reason, turn: event.turn });
   }
-  agentError(event) {
+  agentError(event, options = {}) {
+    // A subtask failure shares its card identity with the `turn/end` that may follow, so the two
+    // arrivals update one card instead of queueing two.
+    if (options.subagent === true) {
+      return this.upsert({ kind: 'failed', mergeKey: `subagent:${event.sessionId}:${event.turn}`, sessionId: event.sessionId, title: '子任务失败', body: event.message || event.error?.message || options.label || String(event.error || ''), phase: 'settled', outcome: 'error', turn: event.turn });
+    }
     return this.upsert({ kind: 'failed', mergeKey: `fail:${event.sessionId}:${event.turn}`, sessionId: event.sessionId, title: '运行失败', body: event.message || event.error?.message || String(event.error || ''), phase: 'settled', outcome: 'error', turn: event.turn });
   }
 }

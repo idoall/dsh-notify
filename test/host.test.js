@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { apply, inject, Config, jobNotification } from '../src/index.js';
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitUntil(predicate) { for (let attempt = 0; attempt < 100; attempt += 1) { if (predicate()) return; await new Promise((resolve) => setTimeout(resolve, 5)); } throw new Error('condition did not settle'); }
 /**
  * Event bookkeeping for the ctx doubles below. Cordis dispatches an event to every listener, so a plain
@@ -418,6 +419,281 @@ test('a subtask failure stays as quiet as a subtask completion', async (t) => {
   listeners.get('agent/error')({ agent: { session }, turn: 1, error: new Error('boom') });
   await settle();
   assert.equal(records().length, 0, 'a subagent failure is not a task failure the user asked about');
+  await runtime();
+});
+
+test('an auto-continuing goal keeps every round end silent, and only the disarmed final turn announces', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  const session = { id: 'goal-session', header: {} };
+  const agent = { session };
+  const status = listeners.get('agent/status');
+  const event = listeners.get('session/event');
+  const goal = (activation) => listeners.get('goal/activation-changed')({ sessionId: 'goal-session', goal: { id: 'goal-1', revision: 1, activation } });
+
+  // The goal round driver admits the next round from its own stack, after the round's idle edge.
+  status({ agent, status: 'running' });
+  goal('armed');
+  event(session, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } });
+  status({ agent, status: 'idle' });
+  await settle(); await settle();
+  assert.equal(records().some((record) => record.kind === 'completed'), false, 'an armed goal round is intermediate, not the task finishing');
+
+  event(session, { type: 'turn/start', data: { turn: 2 } });
+  status({ agent, status: 'running' });
+  event(session, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } });
+  status({ agent, status: 'idle' });
+  await settle(); await settle();
+  assert.equal(records().length, 0, 'every round while the goal stays armed stays quiet');
+
+  // The final round calls update_goal(complete) inside the turn: disarm first, then its own turn end.
+  status({ agent, status: 'running' });
+  goal('disarmed');
+  event(session, { type: 'turn/end', data: { turn: 3, reason: { kind: 'completed' } } });
+  status({ agent, status: 'idle' });
+  await waitUntil(() => records().some((record) => record.mergeKey === 'turn:goal-session:3'));
+  assert.deepEqual(records().map((record) => record.mergeKey), ['turn:goal-session:3'], 'the main task is announced exactly once');
+  await runtime();
+});
+
+test('a legacy host without agent/status still holds a goal round and flushes when the goal ends', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  const session = { id: 'legacy-goal', header: {} };
+  const event = listeners.get('session/event');
+  // The pre-lifecycle payload carries the goal without an activation field.
+  listeners.get('goal/activation-changed')({ sessionId: 'legacy-goal', goal: { id: 'goal-legacy' } });
+  event(session, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } });
+  await settle(); await settle();
+  assert.equal(records().length, 0, 'the engaged goal holds the candidate while it may continue');
+  listeners.get('goal/activation-changed')({ sessionId: 'legacy-goal' });
+  await waitUntil(() => records().some((record) => record.mergeKey === 'turn:legacy-goal:1'));
+  assert.equal(records().filter((record) => record.kind === 'completed').length, 1);
+  await runtime();
+});
+
+test('a blocked goal reports 任务受阻 instead of a green completion, and a pause stays silent', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  const session = { id: 'stopped-goal', header: {} };
+  const agent = { session };
+  const status = listeners.get('agent/status');
+  const event = listeners.get('session/event');
+  const goal = (activation) => listeners.get('goal/activation-changed')({ sessionId: 'stopped-goal', goal: { id: 'goal-2', revision: 2, activation } });
+
+  status({ agent, status: 'running' });
+  goal('armed');
+  event(session, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } });
+  status({ agent, status: 'idle' });
+  await settle(); await settle();
+  assert.equal(records().length, 0, 'the armed round is still intermediate');
+
+  status({ agent, status: 'running' });
+  event(session, { type: 'turn/start', data: { turn: 2 } });
+  event(session, { type: 'goal/change', data: { operation: 'block', goal: { id: 'goal-2', revision: 2, phase: 'blocked', blockedReason: { code: 'supervisor-blocked', message: '评估器连续 3 次不可用' } } } });
+  goal('disarmed');
+  event(session, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } });
+  status({ agent, status: 'idle' });
+  await waitUntil(() => records().some((record) => record.mergeKey === 'turn:stopped-goal:2'));
+  const blocked = records().find((record) => record.mergeKey === 'turn:stopped-goal:2');
+  assert.equal(blocked.kind, 'failed');
+  assert.equal(blocked.title, '任务受阻');
+  assert.equal(blocked.body, '评估器连续 3 次不可用');
+  assert.equal(records().some((record) => record.title === '任务完成'), false, 'a stopped goal is never labelled 任务完成');
+
+  // A deliberate pause stops the run quietly: no green completion and no extra card.
+  status({ agent, status: 'running' });
+  event(session, { type: 'turn/start', data: { turn: 3 } });
+  event(session, { type: 'goal/change', data: { operation: 'pause', goal: { id: 'goal-2', revision: 3, phase: 'paused' } } });
+  goal('disarmed');
+  event(session, { type: 'turn/end', data: { turn: 3, reason: { kind: 'completed' } } });
+  status({ agent, status: 'idle' });
+  await settle(); await settle();
+  assert.equal(records().some((record) => record.mergeKey === 'turn:stopped-goal:3'), false, 'a paused goal does not produce a completion');
+  assert.equal(records().length, 1, 'the blocked card is the only one');
+  await runtime();
+});
+
+test('a cleared goal (goal: null) and a repeated disarm never silence the next real completion', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  const status = listeners.get('agent/status');
+  const event = listeners.get('session/event');
+  const goal = (sessionId, value) => listeners.get('goal/activation-changed')({ sessionId, goal: value });
+
+  // An older host may report a cleared goal as `null`; that must not be read as an armed goal.
+  const session = { id: 'never-armed', header: {} };
+  const agent = { session };
+  goal('never-armed', null);
+  status({ agent, status: 'running' });
+  event(session, { type: 'turn/end', data: { turn: 4, reason: { kind: 'completed' } } });
+  status({ agent, status: 'idle' });
+  await waitUntil(() => records().some((record) => record.mergeKey === 'turn:never-armed:4'));
+
+  // A duplicate disarmed edge on a session that was never armed is not news either: it must not
+  // delete the completion candidate the turn just registered.
+  const repeated = { id: 'repeated-disarm', header: {} };
+  const repeatedAgent = { session: repeated };
+  status({ agent: repeatedAgent, status: 'running' });
+  event(repeated, { type: 'turn/end', data: { turn: 4, reason: { kind: 'completed' } } });
+  goal('repeated-disarm', { id: 'goal-3', revision: 2, activation: 'disarmed' });
+  status({ agent: repeatedAgent, status: 'idle' });
+  await waitUntil(() => records().some((record) => record.mergeKey === 'turn:repeated-disarm:4'));
+  assert.equal(records().filter((record) => record.kind === 'completed').length, 2);
+  await runtime();
+});
+
+test('a supervisor block after the round ended still reports that held round as 任务受阻', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  const session = { id: 'late-block', header: {} };
+  const agent = { session };
+  const status = listeners.get('agent/status');
+  const event = listeners.get('session/event');
+  const goal = (activation) => listeners.get('goal/activation-changed')({ sessionId: 'late-block', goal: { id: 'goal-4', revision: 2, activation } });
+
+  status({ agent, status: 'running' });
+  goal('armed');
+  event(session, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } });
+  status({ agent, status: 'idle' });
+  await settle(); await settle();
+  assert.equal(records().length, 0, 'the armed round is held, not delivered');
+
+  // The evaluator decides after the round already stopped, so there is no new turn end.
+  event(session, { type: 'goal/change', data: { operation: 'block', goal: { id: 'goal-4', revision: 2, phase: 'blocked', blockedReason: { message: '评估器超时' } } } });
+  goal('disarmed');
+  await waitUntil(() => records().some((record) => record.mergeKey === 'turn:late-block:1'));
+  const card = records().find((record) => record.mergeKey === 'turn:late-block:1');
+  assert.equal(card.title, '任务受阻');
+  assert.equal(card.body, '评估器超时');
+  await runtime();
+});
+
+test('a goal stop before any live turn cannot swallow a later ordinary turn', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  const session = { id: 'stale-stop', header: {} };
+  const agent = { session };
+  const status = listeners.get('agent/status');
+  const event = listeners.get('session/event');
+  const goal = (value) => listeners.get('goal/activation-changed')({ sessionId: 'stale-stop', goal: value });
+
+  // The plugin starts after the last turn: no live turn identity is known yet.
+  status({ agent, status: 'running' });
+  event(session, { type: 'goal/change', data: { operation: 'pause', goal: { id: 'goal-5', revision: 1, phase: 'paused' } } });
+  goal({ id: 'goal-5', revision: 1, activation: 'disarmed' });
+  // A brand-new ordinary turn must complete normally; the stale pause is cleared at turn start.
+  event(session, { type: 'turn/start', data: { turn: 5 } });
+  event(session, { type: 'turn/end', data: { turn: 5, reason: { kind: 'completed' } } });
+  status({ agent, status: 'idle' });
+  await waitUntil(() => records().some((record) => record.mergeKey === 'turn:stale-stop:5'));
+  assert.equal(records().find((record) => record.mergeKey === 'turn:stale-stop:5').kind, 'completed');
+  await runtime();
+});
+
+test('a child that reports running before its catalog record is still tracked, and its idle still clears the parent', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  const parent = { id: 'late-parent', header: {} };
+  const child = { id: 'late-child', header: { origin: 'subagent' } }; // no parentSession in this live event
+  const parentAgent = { session: parent };
+  const childAgent = { session: child };
+  const status = listeners.get('agent/status');
+  const event = listeners.get('session/event');
+
+  status({ agent: parentAgent, status: 'running' });
+  status({ agent: childAgent, status: 'running' });
+  event(parent, { type: 'subagent/catalog', data: { childId: 'late-child', label: 'R6 收口' } });
+  event(parent, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } });
+  status({ agent: parentAgent, status: 'idle' });
+  await settle(); await settle();
+  assert.equal(records().length, 0, 'the catalog registered the child that was already running');
+
+  status({ agent: childAgent, status: 'idle' });
+  await settle();
+  assert.equal(records().length, 0, 'the child settle window is not bypassed by a same-tick idle');
+  await sleep(450);
+  assert.deepEqual(records().map((record) => record.mergeKey), ['turn:late-parent:1']);
+  await runtime();
+});
+
+test('subtask completion is opt-in and carries the catalog label of the child session', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  const parent = { id: 'parent-session', header: {} };
+  const child = { id: 'child-session', header: { origin: 'subagent', parentSession: 'parent-session' } };
+  const status = listeners.get('agent/status');
+  const event = listeners.get('session/event');
+
+  event(parent, { type: 'subagent/catalog', data: { childId: 'child-session', label: 'R1 基线复核', name: 'r1-baseline' } });
+  status({ agent: { session: child }, status: 'running' });
+  event(child, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } });
+  status({ agent: { session: child }, status: 'idle' });
+  await settle(); await settle();
+  assert.equal(records().length, 0, 'subtask noise stays off until the user asks for it');
+
+  runtime.preferences.set({ subtaskNotify: true });
+  event(child, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } });
+  status({ agent: { session: child }, status: 'idle' });
+  await waitUntil(() => records().some((record) => record.mergeKey === 'subagent:child-session:2'));
+  const card = records().find((record) => record.mergeKey === 'subagent:child-session:2');
+  assert.equal(card.kind, 'subagent-end');
+  assert.equal(card.title, '子任务完成');
+  assert.equal(card.body, 'R1 基线复核', 'the card says which subtask finished');
+  assert.equal(card.sessionId, 'child-session', 'the card can jump to the child session');
+  await runtime();
+});
+
+test('an opted-in subtask failure is one card with the error body', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  runtime.preferences.set({ subtaskNotify: true });
+  const child = { id: 'child-failure', header: { origin: 'subagent', parentSession: 'parent-session' } };
+  const agent = { session: child };
+  listeners.get('agent/status')({ agent, status: 'running' });
+  listeners.get('agent/error')({ agent, turn: 1, error: new Error('boom') });
+  await waitUntil(() => records().length === 1);
+  const { eventId } = records()[0];
+  assert.deepEqual(
+    { kind: records()[0].kind, title: records()[0].title, body: records()[0].body, sessionId: records()[0].sessionId },
+    { kind: 'failed', title: '子任务失败', body: 'boom', sessionId: 'child-failure' },
+  );
+  listeners.get('session/event')(child, { type: 'turn/end', data: { turn: 1, reason: { kind: 'error', error: { message: 'boom' } } } });
+  listeners.get('agent/status')({ agent, status: 'idle' });
+  await settle(); await settle();
+  assert.equal(records().length, 1, 'the later turn end updates the failure card instead of adding one');
+  assert.equal(records()[0].eventId, eventId);
+  await runtime();
+});
+
+test('a parent completion waits for its running subagent and a parent that resumes cancels it', async (t) => {
+  const { listeners, records, runtime } = await fixture(t, undefined, { completionGraceMs: 0 });
+  const parent = { id: 'waiting-parent', header: {} };
+  const child = { id: 'running-child', header: { origin: 'subagent', parentSession: 'waiting-parent' } };
+  const status = listeners.get('agent/status');
+  const event = listeners.get('session/event');
+  const parentAgent = { session: parent };
+  const childAgent = { session: child };
+
+  status({ agent: parentAgent, status: 'running' });
+  status({ agent: childAgent, status: 'running' });
+  event(parent, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } });
+  status({ agent: parentAgent, status: 'idle' });
+  await settle(); await settle();
+  assert.equal(records().length, 0, 'the parent is idle, but its subagent still owns work');
+
+  // The child settles and the parent stays idle: the held card is released after the settle window.
+  status({ agent: childAgent, status: 'idle' });
+  await sleep(450);
+  assert.deepEqual(records().map((record) => record.mergeKey), ['turn:waiting-parent:1']);
+
+  // Same shape again, but this time the parent wakes up to consume the child result.
+  status({ agent: parentAgent, status: 'running' });
+  status({ agent: childAgent, status: 'running' });
+  event(parent, { type: 'turn/end', data: { turn: 2, reason: { kind: 'completed' } } });
+  status({ agent: parentAgent, status: 'idle' });
+  await settle(); await settle();
+  status({ agent: childAgent, status: 'idle' });
+  await sleep(20);
+  status({ agent: parentAgent, status: 'running' });
+  await sleep(450);
+  assert.equal(records().some((record) => record.mergeKey === 'turn:waiting-parent:2'), false, 'a parent that resumes was not finished');
+
+  event(parent, { type: 'turn/end', data: { turn: 3, reason: { kind: 'completed' } } });
+  status({ agent: parentAgent, status: 'idle' });
+  await waitUntil(() => records().some((record) => record.mergeKey === 'turn:waiting-parent:3'));
+  assert.equal(records().filter((record) => record.kind === 'completed').length, 2, 'one card per real main-task end');
   await runtime();
 });
 
