@@ -299,24 +299,104 @@ export async function apply(ctx, config = {}) {
   const completionGraceMs = Number.isSafeInteger(config.completionGraceMs) ? config.completionGraceMs : 8_000;
   const deferredCompletions = new Map();   // sessionId -> { payload, timer }
   const engagedGoals = new Set();          // only used for a legacy host without agent/status
+  const armedGoals = new Set();            // status-capable sessions whose goal auto-continues
+  const goalStops = new Map();             // sessionId -> { state, reason?, turn }, one terminal goal edge
   const agentStatuses = new Map();         // sessionId -> 'idle' | 'running'
   const statusCapable = new Set();         // sessions for which the Host has emitted agent/status
-  const clearDeferred = (sessionId) => { const entry = deferredCompletions.get(sessionId); if (entry?.timer) clearTimeout(entry.timer); };
-  const flushCompletion = async (sessionId) => {
-    const entry = deferredCompletions.get(sessionId);
-    if (!entry) return;
-    deferredCompletions.delete(sessionId);
-    if (entry.timer) clearTimeout(entry.timer);
-    await dispatch(reducer.turnEnd(entry.payload));
+  const childParents = new Map();          // child sessionId -> parent sessionId
+  const runningChildren = new Map();       // parent sessionId -> Set<child sessionId>
+  const childLabels = new Map();           // child sessionId -> human label from `subagent/catalog`
+  const childSettledAt = new Map();        // parent sessionId -> last child idle timestamp
+  const childSettleTimers = new Map();     // parent sessionId -> timer, waiting for the parent to resume
+  const CHILD_SETTLE_MS = 300;
+  const SUBAGENT_LABEL_LIMIT = 500;
+  const CHILD_PARENT_LIMIT = 1000;
+  const subtasksWanted = () => ({ ...settings, ...preferences.get() }).subtaskNotify === true;
+  const rememberChildParent = (childId, parentId) => {
+    childParents.delete(childId);
+    childParents.set(childId, parentId);
+    while (childParents.size > CHILD_PARENT_LIMIT) childParents.delete(childParents.keys().next().value);
   };
+  const clearChildSettle = (sessionId) => {
+    const timer = childSettleTimers.get(sessionId);
+    if (timer) clearTimeout(timer);
+    childSettleTimers.delete(sessionId);
+  };
+  const clearDeferred = (sessionId) => { const entry = deferredCompletions.get(sessionId); if (entry?.timer) clearTimeout(entry.timer); };
   const cancelCompletion = (sessionId) => {
+    clearChildSettle(sessionId);
     const entry = deferredCompletions.get(sessionId);
     if (!entry) return;
     clearDeferred(sessionId);
     deferredCompletions.delete(sessionId);
     diagnostics.deferredCancelled = (diagnostics.deferredCancelled ?? 0) + 1;
   };
+  /** The last child stopped very recently: a parent that is about to consume that result must win. */
+  const childJustSettled = (sessionId) => {
+    const at = childSettledAt.get(sessionId);
+    return typeof at === 'number' && Date.now() - at < CHILD_SETTLE_MS;
+  };
+  /**
+   * An armed goal will continue on its own: its turn ends are round boundaries, not the end of the
+   * user's task. The candidate is kept rather than delivered, because a supervisor can also stop the
+   * goal just after a round ends; the disarm edge then decides whether that round was final. The next
+   * round (`turn/start`, `tool/call` or `running`) cancels the kept candidate.
+   *
+   * A running subagent still owns work for its parent. The parent's turn may end while it waits, so
+   * its card is held until the last child settles; a parent that wakes up in the meantime cancels the
+   * held card and supplies a fresh turn end later.
+   */
+  const flushCompletion = async (sessionId, { force = false } = {}) => {
+    const entry = deferredCompletions.get(sessionId);
+    if (!entry) return;
+    if (armedGoals.has(sessionId)) return;
+    if (runningChildren.get(sessionId)?.size) return;
+    if (!force && childJustSettled(sessionId)) { scheduleChildSettledFlush(sessionId); return; }
+    deferredCompletions.delete(sessionId);
+    clearChildSettle(sessionId);
+    if (entry.timer) clearTimeout(entry.timer);
+    await dispatch(reducer.turnEnd({ ...entry.payload, label: childLabels.get(sessionId) }, { subagentNotify: subtasksWanted() }));
+  };
+  /**
+   * The last running child stopped. A parent that only waited for it may have already stopped, so
+   * give the wake-up one short settle window: a parent that starts a new turn inside it cancels the
+   * held card, and only a parent that really stays idle releases it.
+   */
+  const scheduleChildSettledFlush = (parentSessionId) => {
+    if (typeof parentSessionId !== 'string' || parentSessionId === '' || !deferredCompletions.has(parentSessionId)) return;
+    clearChildSettle(parentSessionId);
+    const timer = setTimeout(() => {
+      childSettleTimers.delete(parentSessionId);
+      if (!deferredCompletions.has(parentSessionId)) return;
+      if (armedGoals.has(parentSessionId)) return;
+      if (runningChildren.get(parentSessionId)?.size) return;
+      if (agentStatuses.get(parentSessionId) === 'running') { cancelCompletion(parentSessionId); return; }
+      void flushCompletion(parentSessionId, { force: true }).catch(() => { diagnostics.eventErrors += 1; });
+    }, CHILD_SETTLE_MS);
+    if (typeof timer.unref === 'function') timer.unref();
+    childSettleTimers.set(parentSessionId, timer);
+  };
   const deferCompletion = (sessionId, payload) => {
+    if (armedGoals.has(sessionId) && statusCapable.has(sessionId)) {
+      // Keep the round candidate without delivering it. A later round cancels it; a disarm edge
+      // decides whether it was the final round (including a supervisor stopping the goal just after
+      // the turn ended).
+      const existing = deferredCompletions.get(sessionId);
+      if (existing?.timer) { clearTimeout(existing.timer); existing.timer = null; }
+      deferredCompletions.set(sessionId, { payload, timer: null });
+      return;
+    }
+    // A terminal goal edge is one notification, not a green "任务完成": a blocked goal says so and
+    // carries the reason. Only an exact same-turn match may attach it; an old stop never labels a
+    // later ordinary turn. Pause/clear are handled on the disarm edge, where they stay silent.
+    const stop = goalStops.get(sessionId);
+    if (stop) {
+      goalStops.delete(sessionId);
+      if (stop.state === 'paused' || stop.state === 'cleared') { cancelCompletion(sessionId); return; }
+      if (stop.state === 'blocked' && Number.isSafeInteger(stop.turn) && stop.turn === payload.turn) {
+        payload = { ...payload, goalStop: stop };
+      }
+    }
     const existing = deferredCompletions.get(sessionId);
     if (existing?.timer) clearTimeout(existing.timer);
     // Current DSH: wait for exactly the same idle state that clears the native sidebar spinner.
@@ -387,6 +467,30 @@ export async function apply(ctx, config = {}) {
     if (status !== 'idle' && status !== 'running') return;
     statusCapable.add(sessionId);
     agentStatuses.set(sessionId, status);
+    // Subagent liveness belongs to its parent. While a child runs, the parent's turn end is not the
+    // end of the user's task — the async subagent tool returns immediately and the parent may stop
+    // while it waits. The catalog event supplies the parent link and the human label for the card.
+    const header = agent?.session?.header;
+    const knownParent = typeof childParents.get(sessionId) === 'string' ? childParents.get(sessionId) : undefined;
+    const parentSessionId = header?.parentSession ?? knownParent;
+    const isChild = header?.origin === 'subagent' || (knownParent !== undefined && typeof parentSessionId === 'string');
+    if (isChild && typeof parentSessionId === 'string' && parentSessionId !== '') {
+      rememberChildParent(sessionId, parentSessionId);
+      const running = runningChildren.get(parentSessionId) ?? new Set();
+      if (status === 'running') {
+        running.add(sessionId);
+        runningChildren.set(parentSessionId, running);
+        childSettledAt.delete(parentSessionId);
+        clearChildSettle(parentSessionId);
+      } else {
+        running.delete(sessionId);
+        if (!running.size) {
+          runningChildren.delete(parentSessionId);
+          childSettledAt.set(parentSessionId, Date.now());
+          scheduleChildSettledFlush(parentSessionId);
+        }
+      }
+    }
     if (status === 'running') { cancelCompletion(sessionId); return; }
     // Re-check the status when the deferred flush actually runs. Every `session/event` is handled
     // through `safely` too, so a synchronous `idle -> running` flap — DSH resumes queued work in the
@@ -401,6 +505,21 @@ export async function apply(ctx, config = {}) {
     const data = event?.data ?? {};
     const sessionId = session?.id;
     if (Number.isSafeInteger(data.turn) && data.turn > 0) liveTurns.set(sessionId, data.turn);
+    // `goal/change` lands just before the activation edge it causes. Remember the terminal state so
+    // that edge can tell a completed goal from one the model or a supervisor had to stop.
+    if (event?.type === 'goal/change') {
+      const operation = data.operation;
+      const turn = liveTurns.get(sessionId);
+      // A block needs the exact turn it happened in; without one it can never be attached to a
+      // completion, and a wildcard would mislabel a later ordinary turn.
+      if (operation === 'block' && Number.isSafeInteger(turn) && turn > 0) goalStops.set(sessionId, { state: 'blocked', reason: data.goal?.blockedReason?.message, turn });
+      else if (operation === 'pause') goalStops.set(sessionId, { state: 'paused', turn });
+      else if (operation === 'clear') goalStops.set(sessionId, { state: 'cleared', turn });
+      else if (operation === 'complete') goalStops.set(sessionId, { state: 'complete', turn });
+      else goalStops.delete(sessionId);
+    }
+    // A new turn starts from a clean slate: any stop recorded before it belongs to the previous round.
+    if (event?.type === 'turn/start') goalStops.delete(sessionId);
     if (event?.type === 'tool/call' && data.callId && (data.name === 'ask_user_question' || data.name === 'exit_plan_mode')) {
       // A plan review gates its turn until the verdict returns to it; an ordinary question does not
       // (it may be the last operation of the task), so only the plan review opens a gate here.
@@ -456,18 +575,79 @@ export async function apply(ctx, config = {}) {
   // the past is not news, so a rebuild would only re-announce an approval the user can already see in
   // the DSH UI, and it would do it on every session open.
   ctx?.on?.('approval/request', (request, next) => { try { /* live reason is non-authoritative */ } catch { diagnostics.eventErrors += 1; } return next(); });
-  // Older Hosts may not publish agent/status. Keep goal awareness only for that legacy fallback;
-  // lifecycle-capable Hosts flush on native `idle`, not when a separate goal bookkeeping event arrives.
+  // A goal that keeps running on its own turns every round boundary into an intermediate idle. On a
+  // lifecycle-capable host the idle transition still owns delivery, but only the disarm edge can tell
+  // that this turn is the final one; while `armed`, every round end is silent. Older hosts without
+  // `agent/status` keep the original behaviour: hold while a goal is engaged, flush when it ends.
   ctx?.on?.('goal/activation-changed', (payload) => safely(async () => {
-    const sessionId = sessionIdOf(payload?.sessionId) ?? payload?.sessionId;
-    if (typeof sessionId !== 'string' || sessionId === '' || statusCapable.has(sessionId)) return;
-    if (payload?.goal) {
+    const raw = payload?.sessionId;
+    const sessionId = typeof raw === 'string' ? raw : sessionIdOf(raw);
+    if (typeof sessionId !== 'string' || sessionId === '') return;
+    const goal = payload?.goal;
+    const armed = goal != null
+      // A pre-lifecycle host's payload may carry the goal without an activation field; the old
+      // contract treated any present goal as engaged.
+      && (goal.activation === 'armed' || goal.activation === undefined);
+    if (armed) {
+      const wasArmed = armedGoals.has(sessionId);
+      armedGoals.add(sessionId);
       engagedGoals.add(sessionId);
-      const entry = deferredCompletions.get(sessionId);
-      if (entry?.timer) { clearTimeout(entry.timer); entry.timer = null; }
+      if (!wasArmed) {
+        // A fresh arm starts a new run: whatever was queued belongs to a finished task.
+        cancelCompletion(sessionId);
+      } else {
+        // A revision-only re-arm keeps the held round candidate, but its grace timer must not fire.
+        const entry = deferredCompletions.get(sessionId);
+        if (entry?.timer) { clearTimeout(entry.timer); entry.timer = null; }
+      }
       return;
     }
+    const wasArmed = armedGoals.delete(sessionId);
     engagedGoals.delete(sessionId);
+    const stop = goalStops.get(sessionId);
+    if (statusCapable.has(sessionId)) {
+      if (wasArmed && (stop?.state === 'paused' || stop?.state === 'cleared')) {
+        // A deliberate pause or clear is not news: the run stopped by intent.
+        goalStops.delete(sessionId);
+        cancelCompletion(sessionId);
+        return;
+      }
+      if (stop?.state === 'blocked') {
+        // Two orders are possible. A supervisor can block just after the round's turn ended, in
+        // which case the held candidate takes the reason now; a block inside the turn has no
+        // candidate yet, so the stop stays for the turn end that follows this edge.
+        const entry = deferredCompletions.get(sessionId);
+        if (entry) {
+          if (Number.isSafeInteger(stop.turn) && stop.turn === entry.payload.turn) {
+            entry.payload = { ...entry.payload, goalStop: stop };
+          }
+          goalStops.delete(sessionId);
+        }
+      } else if (stop?.state === 'complete') {
+        goalStops.delete(sessionId);
+      }
+      const entry = deferredCompletions.get(sessionId);
+      // A goal that stopped after its final round already ended (an external block/complete between
+      // turns) owns that last round: deliver it once. A disarm inside a turn has no candidate yet;
+      // its own turn end arrives next and goes through the normal path.
+      if (wasArmed && entry && agentStatuses.get(sessionId) === 'idle' && !runningChildren.get(sessionId)?.size) {
+        void flushCompletion(sessionId).catch(() => { diagnostics.eventErrors += 1; });
+      }
+      return;
+    }
+    // Legacy host: no idle authority, so the disarmed edge is the delivery point.
+    if (stop?.state === 'paused' || stop?.state === 'cleared') {
+      goalStops.delete(sessionId);
+      cancelCompletion(sessionId);
+      return;
+    }
+    if (stop?.state === 'blocked') {
+      const entry = deferredCompletions.get(sessionId);
+      if (entry) {
+        entry.payload = { ...entry.payload, goalStop: stop };
+        goalStops.delete(sessionId);
+      }
+    }
     await flushCompletion(sessionId);
   }));
   ctx?.on?.('user-questions/request', (request, next) => {
@@ -508,21 +688,20 @@ export async function apply(ctx, config = {}) {
    * `fail:<session>:<turn>`, so the second arrival updates the same card instead of adding one — and
    * the error message is still carried onto that update through `pendingErrors`.
    *
-   * A subtask failure stays as quiet as a subtask completion: `turn/end` already skips subagents.
+   * A subtask failure is now opt-in with the same `subtaskNotify` switch as a subtask completion: by
+   * default the main task is the only thing the page announces.
    */
   ctx?.on?.('agent/error', ({ agent, turn, error }) => {
     const sessionId = sessionIdOf(agent);
     if (typeof sessionId !== 'string' || sessionId === '') return;
     pendingErrors.set(`${sessionId}:${turn}`, error);
-    if (originOf(agent?.session) === 'subagent') return;
-    safely(() => dispatch(reducer.agentError({ sessionId, turn, error: error ?? '', message: error?.message })));
+    while (pendingErrors.size > 500) pendingErrors.delete(pendingErrors.keys().next().value);
+    const subagent = originOf(agent?.session) === 'subagent';
+    if (subagent && !subtasksWanted()) return;
+    safely(() => dispatch(reducer.agentError({ sessionId, turn, error: error ?? '', message: error?.message }, { subagent, label: childLabels.get(sessionId) })));
   });
-  // v1 user preference: subagent completion is intentionally silent. Keep the
-  // historical kind schema for stored legacy records, but do not create records
-  // or dispatch A/B/C/D for new subagent/end events.
   // Subtask/background completions are the biggest noise source (one record per subagent run and
   // per background job, often titled with the raw command). They are opt-in via `subtaskNotify`.
-  const subtasksWanted = () => ({ ...settings, ...preferences.get() }).subtaskNotify === true;
   /**
    * Which session a workflow run belongs to.
    *
@@ -537,7 +716,29 @@ export async function apply(ctx, config = {}) {
   const workflowOwners = new Map();
   const WORKFLOW_OWNER_LIMIT = 50;
   ctx?.on?.('session/event', (session, event) => {
-    const sessionId = session?.id; const runId = event?.data?.runId;
+    const sessionId = session?.id;
+    // The parent's log carries the child id together with the human label the `subagent` call was
+    // given. It is the only place that maps a child session to a readable card body.
+    if (event?.type === 'subagent/catalog') {
+      const data = event?.data ?? {};
+      const childId = data.childId;
+      if (typeof sessionId !== 'string' || typeof childId !== 'string' || childId === '') return;
+      rememberChildParent(childId, sessionId);
+      // A fast child can report `running` before its catalog record arrives; register that liveness
+      // here too, otherwise the parent would ignore a child that is already running.
+      if (agentStatuses.get(childId) === 'running') {
+        const running = runningChildren.get(sessionId) ?? new Set();
+        running.add(childId);
+        runningChildren.set(sessionId, running);
+      }
+      const label = [data.label, data.name].find((value) => typeof value === 'string' && value.trim() !== '');
+      if (label) {
+        childLabels.set(childId, label.trim());
+        while (childLabels.size > SUBAGENT_LABEL_LIMIT) childLabels.delete(childLabels.keys().next().value);
+      }
+      return;
+    }
+    const runId = event?.data?.runId;
     if (event?.type !== 'tool-workflow/run-start' || typeof sessionId !== 'string' || typeof runId !== 'string') return;
     workflowOwners.delete(runId);
     workflowOwners.set(runId, sessionId);
@@ -669,6 +870,11 @@ export async function apply(ctx, config = {}) {
   // Cordis plugins may resolve asynchronously, but an async effect must resolve
   // to a disposer (or null), never an arbitrary runtime object. Keep the
   // diagnostics surface on the callable disposer for controlled tests/tools.
-  const dispose = () => {};
+  const dispose = () => {
+    for (const timer of childSettleTimers.values()) clearTimeout(timer);
+    childSettleTimers.clear();
+    for (const entry of deferredCompletions.values()) if (entry?.timer) clearTimeout(entry.timer);
+    deferredCompletions.clear();
+  };
   return Object.assign(dispose, { buffer, preferences, reducer, diagnostics, updates, guiAvailable, reason: guiAvailable ? undefined : 'authenticated web routes unavailable' });
 }
