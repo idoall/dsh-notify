@@ -1,18 +1,74 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReleaseMetadata } from '../scripts/release-check.mjs';
+import { admits, checkReleaseMetadata } from '../scripts/release-check.mjs';
+
+const HOST = Object.freeze({ dsh: '0.2.2-alpha.3', react: '19.3.1', cordis: '4.2.0-alpha.2', schemastery: '3.20.0-alpha.2' });
 
 function fixture() {
   const version = '0.4.12';
-  const dsh = '0.2.2-alpha.3';
+  const host = { ...HOST };
   const range = '>=0.1.7-rc.1 <0.3.0';
-  const manifest = { version, peerDependencies: { '@deepseek-ai/dsh-jobs': range }, devDependencies: {}, dsh: { engines: { dsh: range }, compatibility: { dshReleases: { '0.2.2-alpha.2': 'compatible', [dsh]: 'compatible' } } } };
-  const readme = `badge/DSH-0.2.2--alpha.3-\nCurrent release: **\`${version}\`** / **\`${dsh}\`**\n| **\`${version}\`** | \`${dsh}\` |\ngit tag v${version}\ngit push origin v${version}\n${range}`;
-  return { manifest, lock: { version, packages: { '': { version, peerDependencies: { ...manifest.peerDependencies }, devDependencies: {} } } }, readmes: { 'README.md': readme, 'README.zh.md': readme.replace('Current release:', '当前发布：') }, changelog: `# Changelog\n\n## [${version}] - 2026-11-03\n`, notes: ['cn', 'en'].map(lang => `<h3 id="${lang}-v0412">DSH Notify ${version}</h3>\n\`${dsh}\` / \`${range}\`\ndsh plugin --profile web add @idoall/dsh-notify@${version}`).join('\n') };
+  const manifest = {
+    version,
+    peerDependencies: {
+      '@deepseek-ai/dsh-jobs': range,
+      react: '^18.2.0 || ^19.3.1',
+      '@deepseek-ai/cordis': '^4.0.4 || ^4.2.0-alpha.2',
+      '@deepseek-ai/schemastery': '^3.18.4 || ^3.20.0-alpha.2',
+    },
+    devDependencies: { react: '^19.3.1', 'react-dom': '^19.3.1', '@deepseek-ai/cordis': '^4.0.4', '@deepseek-ai/schemastery': '^3.18.4' },
+    dsh: { engines: { dsh: range }, compatibility: { dshReleases: { '0.2.2-alpha.2': 'compatible', [host.dsh]: 'compatible' } } },
+  };
+  const readme = `badge/DSH-0.2.2--alpha.3-\nCurrent release: **\`${version}\`** / **\`${host.dsh}\`**\n| **\`${version}\`** | \`${host.dsh}\` |\ngit tag v${version}\ngit push origin v${version}\n${range}`;
+  return {
+    host,
+    manifest,
+    lock: { version, packages: { '': { version, peerDependencies: { ...manifest.peerDependencies }, devDependencies: { ...manifest.devDependencies } } } },
+    readmes: { 'README.md': readme, 'README.zh.md': readme.replace('Current release:', '当前发布：') },
+    changelog: `# Changelog\n\n## [${version}] - 2026-11-03\n`,
+    notes: ['cn', 'en'].map(lang => `<h3 id="${lang}-v0412">DSH Notify ${version}</h3>\n\`${host.dsh}\` / \`${range}\`\ndsh plugin --profile web add @idoall/dsh-notify@${version}`).join('\n'),
+  };
 }
+
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test('release gate accepts aligned bilingual documents and lockfile', () => {
   assert.doesNotThrow(() => checkReleaseMetadata(fixture()));
+});
+
+test('runtime admission follows semver, including prerelease branches', () => {
+  assert.equal(admits('^18.2.0 || ^19.3.1', '19.3.1'), true);
+  assert.equal(admits('^19.3.1', '20.0.0'), false);
+  assert.equal(admits('^19.3.1', '19.2.9'), false);
+  assert.equal(admits('^4.0.4', '4.2.0-alpha.2'), false, 'a prerelease needs a prerelease branch at the same version tuple');
+  assert.equal(admits('^4.0.4 || ^4.2.0-alpha.2', '4.2.0-alpha.2'), true);
+  assert.equal(admits('^19.3.1 || ^19.4.0-alpha.1', '19.4.0-alpha.1'), true);
+  assert.equal(admits('^19.3.1', '19.4.0-alpha.1'), false);
+  assert.throws(() => admits('>=19', '19.3.1'), /runtime range/);
+});
+
+test('release gate requires peers that admit the verified host runtime', () => {
+  for (const [name, stale] of [['react', '^18.2.0'], ['@deepseek-ai/cordis', '^4.0.4'], ['@deepseek-ai/schemastery', '^3.18.4']]) {
+    const data = fixture();
+    data.manifest.peerDependencies[name] = stale;
+    data.lock.packages[''].peerDependencies[name] = stale;
+    assert.throws(() => checkReleaseMetadata(data), new RegExp(escape(name)), `${name} ${stale} cannot admit the host`);
+  }
+});
+
+test('release gate requires dev dependencies on the verified host runtime', () => {
+  for (const [name, stale] of [['react', '^18.3.1'], ['react-dom', '^18.3.1']]) {
+    const data = fixture();
+    data.manifest.devDependencies[name] = stale;
+    data.lock.packages[''].devDependencies[name] = stale;
+    assert.throws(() => checkReleaseMetadata(data), new RegExp(escape(name)), `${name} ${stale} cannot test the host runtime`);
+  }
+});
+
+test('release gate requires the verified host release in dshReleases', () => {
+  const data = fixture();
+  delete data.manifest.dsh.compatibility.dshReleases[data.host.dsh];
+  assert.throws(() => checkReleaseMetadata(data), /verified host|dshReleases/);
 });
 
 test('release gate rejects stale lockfile versions and DSH peer ranges', () => {

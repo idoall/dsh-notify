@@ -470,6 +470,9 @@ test('the corner folds a newest-first pile and keeps every card for expansion', 
   assert.deepEqual(sandbox.titles(), ['任务完成 5', '任务完成 4', '任务完成 3', '任务完成 2', '任务完成 1'], 'the newest takes the top slot');
   assert.equal(sandbox.stack().getAttribute('data-collapsed'), 'true');
   assert.deepEqual(sandbox.transforms(), ['translateY(0px)', 'translateY(18px)', 'translateY(36px)', 'translateY(54px)', 'translateY(72px)'], 'unmeasured cards preserve equal 18px lips until the browser measures them');
+  // React 19 treats an empty string for `inert` as false, so a folded card would stay in the tab order
+  // and the page would warn on every render. The card has to carry a value both majors understand.
+  assert.deepEqual(sandbox.nodes().map((node) => node.hasAttribute('inert')), [false, true, true, true, true], 'only the exposed card stays reachable');
   assert.equal(sandbox.windowHeight(), `${58 + TOAST_CLEAR_ALL_HEIGHT + TOAST_CLEAR_ALL_GAP}px`, 'the folded frame reserves three exposed 18px edges, plus the clear-all strip above the pile');
   assert.equal(sandbox.stack().style.height, '58px', 'the strip is extra frame height: it does not eat into the space the cards expose');
   assert.equal(sandbox.badge(), null, 'the pile communicates its depth visually instead of with a queue badge');

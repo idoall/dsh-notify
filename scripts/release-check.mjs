@@ -1,9 +1,60 @@
 import assert from 'node:assert/strict';
-import { compareVersions } from '../src/update.js';
+import { compareVersions, parseVersion } from '../src/update.js';
+
+/**
+ * Whether a caret alternative such as `^4.0.4` or `^4.2.0-alpha.2` admits `version`. A prerelease
+ * only satisfies the branch that names a prerelease of the same major.minor.patch, which is how npm
+ * resolves a peer: `^4.0.4` never admits `4.2.0-alpha.2`, while `^4.0.4 || ^4.2.0-alpha.2` does.
+ */
+export function admits(range, version) {
+  const target = parseVersion(version);
+  if (target === undefined) throw new Error(`not a semantic version: ${JSON.stringify(version)}`);
+  return String(range).split('||').some((alternative) => {
+    const match = alternative.trim().match(/^\^(\S+)$/);
+    const base = match === null ? undefined : parseVersion(match[1]);
+    if (base === undefined) throw new Error(`unsupported runtime range ${JSON.stringify(range)}`);
+    if (compareVersions(version, match[1]) < 0) return false;
+    if (target.prerelease.length > 0) {
+      if (base.prerelease.length === 0) return false;
+      if (base.major !== target.major || base.minor !== target.minor || base.patch !== target.patch) return false;
+    }
+    const ceiling = base.major > 0
+      ? `${base.major + 1}.0.0-0`
+      : base.minor > 0 ? `${base.major}.${base.minor + 1}.0-0` : `${base.major}.${base.minor}.${base.patch + 1}-0`;
+    return compareVersions(version, ceiling) < 0;
+  });
+}
+
+/** The peers a client plugin binds at runtime, and the host value each one must admit. */
+const RUNTIME_PEERS = Object.freeze([['react', 'react'], ['@deepseek-ai/cordis', 'cordis'], ['@deepseek-ai/schemastery', 'schemastery']]);
+/**
+ * The client runtime this repository tests with. It must admit the React the page actually hands the
+ * bundle. Cordis and schemastery keep their floor as devDependencies: npm cannot resolve the host's
+ * `4.2.0-alpha.2` / `3.20.0-alpha.2` next to the `0.1.7` peer tree this repository also supports, so
+ * the exact running versions are proven by `npm run host:smoke` against an installed DSH instead.
+ */
+const RUNTIME_DEV_PEERS = Object.freeze([['react', 'react'], ['react-dom', 'react']]);
+
+/** Whether the manifest can actually run on, and test against, the named host runtime. */
+export function checkHostRuntime({ manifest, host }) {
+  for (const [name, key] of RUNTIME_PEERS) {
+    const range = manifest.peerDependencies?.[name];
+    assert.equal(typeof range, 'string', `peer ${name} must declare the ${key} runtime`);
+    assert.ok(admits(range, host[key]), `peer ${name} ${range} does not admit the verified host ${key} ${host[key]}`);
+  }
+  for (const [name, key] of RUNTIME_DEV_PEERS) {
+    const range = manifest.devDependencies?.[name];
+    assert.equal(typeof range, 'string', `devDependency ${name} must test against the verified host ${key} runtime`);
+    assert.ok(admits(range, host[key]), `devDependency ${name} ${range} does not admit the verified host ${key} ${host[key]}`);
+  }
+}
 
 /** Keep release metadata aligned without mistaking historical rows for current claims. */
-export function checkReleaseMetadata({ manifest, lock, readmes, changelog, notes }) {
+export function checkReleaseMetadata({ manifest, lock, readmes, changelog, notes, host }) {
   const version = manifest.version;
+  assert.ok(host !== null && typeof host === 'object', 'release metadata must name the verified host runtime');
+  assert.equal(manifest.dsh?.compatibility?.dshReleases?.[host.dsh], 'compatible', `dsh.compatibility.dshReleases must name the verified host ${host.dsh}`);
+  checkHostRuntime({ manifest, host });
   const releases = Object.keys(manifest.dsh.compatibility.dshReleases);
   const latestHost = releases.sort(compareVersions).at(-1);
   const range = manifest.dsh.engines.dsh;

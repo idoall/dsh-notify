@@ -1,6 +1,6 @@
 {
   "name": "@idoall/dsh-notify",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "type": "module",
   "description": "DSH web plugin: in-page task notifications for DeepSeek Harness — enhanced or soft status toasts, a collapsible stack in the conversation top-left corner, answer buttons, background-tab attention, and a WebAudio cue that also plays while the page is hidden. Live delivery only: no history, no service worker, no web push, no OS notification matrix.",
   "main": "./dist/index.js",
@@ -53,7 +53,8 @@
         "0.2.2-rc.3": "compatible",
         "0.2.2-rc.4": "compatible",
         "0.2.2-rc.5": "compatible",
-        "0.2.3-alpha.2": "compatible"
+        "0.2.3-alpha.2": "compatible",
+        "0.2.3-alpha.3": "compatible"
       }
     }
   },
@@ -64,29 +65,31 @@
     "prepare": "node scripts/build.mjs",
     "prepack": "node scripts/build.mjs",
     "pack:check": "node scripts/pack-check.mjs",
-    "verify": "npm run typecheck && npm run test && npm run build && npm run pack:check"
+    "verify": "npm run typecheck && npm run test && npm run build && npm run pack:check",
+    "host:smoke": "node scripts/host-smoke.mjs"
   },
   "publishConfig": {
     "access": "public"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.4",
+    "@deepseek-ai/cordis": "^4.0.4 || ^4.2.0-alpha.2",
     "@deepseek-ai/dsh-client-connection": ">=0.1.7-rc.1 <0.3.0",
     "@deepseek-ai/dsh-client-ui-session": ">=0.1.7-rc.1 <0.3.0",
     "@deepseek-ai/dsh-host-webserver": ">=0.1.7-rc.1 <0.3.0",
     "@deepseek-ai/dsh-jobs": ">=0.1.7-rc.1 <0.3.0",
-    "@deepseek-ai/schemastery": "^3.18.4",
-    "react": "^18.2.0"
+    "@deepseek-ai/schemastery": "^3.18.4 || ^3.20.0-alpha.2",
+    "react": "^18.2.0 || ^19.3.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.4",
     "@deepseek-ai/schemastery": "^3.18.4",
     "@types/node": "^22.15.29",
-    "@types/react": "^18.3.23",
+    "@types/react": "~19.3",
+    "@types/react-dom": "~19.3",
     "esbuild": "^0.25.5",
     "jsdom": "^26.1.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^5.7.3"
   },
   "license": "MIT",
