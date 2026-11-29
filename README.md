@@ -6,7 +6,7 @@
   <a href="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml"><img src="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.npmjs.com/package/@idoall/dsh-notify"><img src="https://img.shields.io/npm/v/@idoall/dsh-notify?label=npm&color=CB3837" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F172A" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/DSH-0.2.3--alpha.2-4B6BFB" alt="DSH 0.2.3-alpha.2">
+  <img src="https://img.shields.io/badge/DSH-0.2.3--alpha.3-4B6BFB" alt="DSH 0.2.3-alpha.3">
 </p>
 
 <p align="center">English | <a href="README.zh.md">中文</a></p>
@@ -46,7 +46,7 @@ Requirements:
 
 - DeepSeek Harness with a Web profile
 - Node.js 24.22.3 or newer in the 24.x line, or 26.13.1 or newer, for current DSH (the plugin itself declares Node.js 20+)
-- Verified DeepSeek Harness version: `0.2.3-alpha.2`
+- Verified DeepSeek Harness version: `0.2.3-alpha.3`
 
 Install from npm into your Web profile:
 
@@ -100,10 +100,11 @@ Above the cards, the page shows the running version against the newest one on np
 
 ## Compatibility
 
-Current release: plugin **`0.6.0`** is verified against DeepSeek Harness **`0.2.3-alpha.2`**.
+Current release: plugin **`0.6.1`** is verified against DeepSeek Harness **`0.2.3-alpha.3`**.
 
 | Plugin | Verified DeepSeek Harness | What that version is |
 | --- | --- | --- |
+| **`0.6.1`** | `0.2.3-alpha.3` | Declares DSH `0.2.3-alpha.3` compatible and makes the declared runtime match the host: the peers now admit the React 19.3.1 the page has provided since `0.2.3-alpha.2`, and the host's own Cordis `4.2.0-alpha.2` / schemastery `3.20.0-alpha.2`; the suite itself runs on React 19.3.1. Fixes a folded card staying in the tab order: React 19 treats the empty-string `inert` as false and warns, so the value now follows the React major. Notification triggers are unchanged. |
 | **`0.6.0`** | `0.2.3-alpha.2` | Notifies only when the main task really ends. A goal that is still auto-continuing no longer raises one card per round, and a parent whose subagent is still running holds its completion until the child settles. The subtask switch now actually covers subagent sessions: when enabled, each finished child produces one `子任务完成` / `子任务失败` card labelled from `subagent/catalog`; it stays off by default. |
 | `0.5.2` | `0.2.3-alpha.2` | Fixes the tab marker outliving the notification: closing, clearing, answering or jumping from a card now drops it from the unread set at the click, and the marker is recomputed from the cards still on screen. Stopping also stops reverting a session title the host renamed meanwhile. |
 | `0.5.1` | `0.2.3-alpha.2` | Fixes the window covering the session toolbar: its vertical start is now measured from the conversation body (8px below it, 56px floor) instead of a hardcoded 56px offset, and follows resizes and zoom. The screen-corner placement keeps its own variable. |
@@ -140,7 +141,8 @@ Current release: plugin **`0.6.0`** is verified against DeepSeek Harness **`0.2.
 - Two declarations decide whether the plugin loads at all: `dsh.engines.dsh` and every `@deepseek-ai/dsh-*` peer state the same requirement, `>=0.1.7-rc.1 <0.3.0` as of `0.4.1`. DSH refuses an incompatible bundle at profile load, so a range that excluded the running release would silently drop the plugin — which is exactly what the old `<0.2.0` ceiling would have done on the `0.2.0` release.
 - **An interactive gate only withholds a completion while it is unanswered.** DSH resolves an execution approval and a plan review *inside* the turn that asked them (`approval.request()` awaits its outcome under an open turn; `exit_plan_mode` returns its verdict to the same turn), so the turn that resumes is the turn that asked, and its end is the user's task finishing. `0.4.2` makes that the rule; `0.3.2`–`0.4.1` suppressed the whole turn, which silently dropped the completion of every approval-gated task.
 - `@deepseek-ai/schemastery` is a **peer**, not a plain dependency: DSH resolves only a linked plugin's peer dependencies from the running installation, so a `link:` install of this directory would otherwise fail to import the Host half.
-- **Verified releases are listed, not just matched.** `dsh.compatibility.dshReleases` names every release this plugin was actually booted on (`0.1.7-rc.1`, `0.1.7-rc.2`, `0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-alpha.1`, `0.2.1-alpha.3`, `0.2.1-alpha.4`, `0.2.1-alpha.5`, `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.4`, `0.2.2-alpha.2`, `0.2.2-alpha.3`, `0.2.2-rc.1`, `0.2.2-rc.3`, `0.2.2-rc.4`, `0.2.2-rc.5`, `0.2.3-alpha.2` as of `0.5.2`) and `npm run pack:check` fails when one of them falls outside the declared range. Each entry means a real boot, not a semver guess.
+- **Verified releases are listed, not just matched.** `dsh.compatibility.dshReleases` names every release this plugin was actually booted on (`0.1.7-rc.1`, `0.1.7-rc.2`, `0.2.0-rc.1`, `0.2.0-rc.2`, `0.2.1-alpha.1`, `0.2.1-alpha.3`, `0.2.1-alpha.4`, `0.2.1-alpha.5`, `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.4`, `0.2.2-alpha.2`, `0.2.2-alpha.3`, `0.2.2-rc.1`, `0.2.2-rc.3`, `0.2.2-rc.4`, `0.2.2-rc.5`, `0.2.3-alpha.2`, `0.2.3-alpha.3` as of `0.6.1`) and `npm run pack:check` fails when one of them falls outside the declared range. Each entry means a real boot, not a semver guess.
+- **The suite runs on the runtime the page provides.** `scripts/host-runtime.mjs` names the DSH release, React, Cordis and schemastery a release was verified against. `npm run pack:check` refuses peers or devDependencies that cannot admit them, so a React 18-only peer or a Cordis range that excludes the host's prerelease can no longer ship as a compatibility claim. The same values must appear in `dshReleases`, the CHANGELOG and both READMEs.
 
 The screenshots below come from earlier browser verification, not a new RC visual test. This check covers interface compatibility, automated tests and live overlay registration, not a fresh visual or audio test. The layout was checked at a 390px mobile viewport: the settings controls reflow and the toast becomes full-width without falling behind the mobile sidebar.
 
@@ -148,7 +150,7 @@ The screenshots below come from earlier browser verification, not a new RC visua
   <img src="./assets/mobile.png" width="34%" alt="390 pixel mobile viewport showing a full-width enhanced notification stack with equal coloured edges beneath the newest card">
 </p>
 
-At this release, npm DSH `latest` and `next` both point to `0.2.2-rc.5`, while the running, newly verified `0.2.3-alpha.2` sits on `alpha`. Both are in the verified list, so either channel is safe; `latest` simply has not caught up with the `0.2.3` line yet.
+At this release, npm DSH `latest` and `next` both point to `0.2.2-rc.5`, while the running, newly verified `0.2.3-alpha.3` sits on `alpha`. Both are in the verified list, so either channel is safe; `latest` simply has not caught up with the `0.2.3` line yet.
 
 ## Uninstall
 
@@ -166,6 +168,7 @@ npm run verify     # typecheck + tests + build + package check
 npm run test       # node --test test/*.test.js
 npm run build      # dist/index.js, dist/client.js
 npm run pack:check # publish preconditions + client registration check
+npm run host:smoke -- /path/to/node_modules/@deepseek-ai/dsh  # boot the built Host half against that installation
 ```
 
 ## Releasing
@@ -173,8 +176,8 @@ npm run pack:check # publish preconditions + client registration check
 Releases are tag-driven. Bump `package.json` and the lockfile root versions, synchronize both READMEs and the DSH declarations, move the matching CHANGELOG section out of `Unreleased`, write `release-notes/v<version>.md`, then push the release commit and tag:
 
 ```sh
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.6.1
+git push origin v0.6.1
 ```
 
 The release workflow runs `npm run verify`, packs the plugin, publishes through npm trusted publishing (OIDC), and creates a GitHub Release with the package tarball and sha256.

@@ -7,6 +7,14 @@ const LOCAL_TEST_EVENT = 'dsh-notify:self-test-local';
 const LOCAL_TEST_CLEAR_EVENT = 'dsh-notify:self-test-clear';
 const LOCAL_TEST_FOLD_EVENT = 'dsh-notify:self-test-fold';
 export const inject = ['slots'];
+/**
+ * The value that makes a folded card inert. React 19 made `inert` a boolean attribute and treats an
+ * empty string as false — with a console warning — while React 18 only rendered the attribute for a
+ * string. DSH moves between both majors across the host range this plugin declares, so pick the one
+ * the runtime in the module table understands. An unknown React (the package-check stub) assumes 19.
+ */
+const REACT_MAJOR = Number.parseInt(String(React.version ?? '19').split('.')[0], 10);
+const INERT_VALUE = REACT_MAJOR >= 19 ? true : '';
 const HISTORY_PAGE = 20;
 const ACK_ALL_CAP = 50;
 /**
@@ -985,7 +993,7 @@ function ToastOverlay({ sessions, uiWorkspace, pendingInteractions } = {}) {
     const pileHidden = collapsed && index > 0;
     const slotStyle = { transform: `translateY(${plan.offsetY}px)`, zIndex: 100 - (index < 0 ? 99 : index) };
     return React.createElement('div', { key: record.eventId, className: 'dsh-notify-slot', style: slotStyle },
-      React.createElement('aside', { ref: measure(record.eventId), role: 'status', 'aria-live': pileHidden ? 'off' : 'polite', 'aria-hidden': pileHidden ? 'true' : undefined, inert: pileHidden ? '' : undefined, className: 'dsh-notify-toast', 'data-tone': tone, 'data-style': toastConfig.notificationStyle === 'soft' ? 'soft' : 'strong', 'data-attention': card.attention ? 'true' : 'false', 'data-status': status, 'data-leaving': card.leaving ? 'true' : 'false',
+      React.createElement('aside', { ref: measure(record.eventId), role: 'status', 'aria-live': pileHidden ? 'off' : 'polite', 'aria-hidden': pileHidden ? 'true' : undefined, inert: pileHidden ? INERT_VALUE : undefined, className: 'dsh-notify-toast', 'data-tone': tone, 'data-style': toastConfig.notificationStyle === 'soft' ? 'soft' : 'strong', 'data-attention': card.attention ? 'true' : 'false', 'data-status': status, 'data-leaving': card.leaving ? 'true' : 'false',
         onAnimationEnd: (event) => { if (event.animationName === 'dsh-notify-attention' && card.attention) patchCard(record.eventId, { attention: false }); }, onClick: () => { if (!card.leaving) void activate(card); } },
         toastIcon(tone, status),
         React.createElement('div', { className: 'dsh-notify-toast-body' },

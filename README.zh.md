@@ -6,7 +6,7 @@
   <a href="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml"><img src="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.npmjs.com/package/@idoall/dsh-notify"><img src="https://img.shields.io/npm/v/@idoall/dsh-notify?label=npm&color=CB3837" alt="npm 版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F172A" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/DSH-0.2.3--alpha.2-4B6BFB" alt="DSH 0.2.3-alpha.2">
+  <img src="https://img.shields.io/badge/DSH-0.2.3--alpha.3-4B6BFB" alt="DSH 0.2.3-alpha.3">
 </p>
 
 <p align="center"><a href="README.md">English</a> | 中文</p>
@@ -46,7 +46,7 @@
 
 - 带 Web profile 的 DeepSeek Harness
 - 当前 DSH 需要 24.x 系列中的 Node.js 24.22.3 或更高，或 26.13.1 或更高（插件自身声明 Node.js 20+）
-- 已验证的 DeepSeek Harness：`0.2.3-alpha.2`
+- 已验证的 DeepSeek Harness：`0.2.3-alpha.3`
 
 从 npm 安装：
 
@@ -100,10 +100,11 @@ dsh plugin --profile web add "link:$(pwd)"
 
 ## 兼容性
 
-当前发布：插件 **`0.6.0`** 已在 DeepSeek Harness **`0.2.3-alpha.2`** 上验证。
+当前发布：插件 **`0.6.1`** 已在 DeepSeek Harness **`0.2.3-alpha.3`** 上验证。
 
 | 插件 | 已验证的 DeepSeek Harness | 这一版是什么 |
 | --- | --- | --- |
+| **`0.6.1`** | `0.2.3-alpha.3` | 声明兼容 DSH `0.2.3-alpha.3`，并让声明的运行时与宿主一致：peer 现在接受页面自 `0.2.3-alpha.2` 起提供的 React 19.3.1，以及宿主自带的 Cordis `4.2.0-alpha.2`、schemastery `3.20.0-alpha.2`；测试套件本身也跑在 React 19.3.1 上。修复折叠卡片仍留在 Tab 顺序里：React 19 把空字符串 `inert` 当作 false 并告警，取值现在跟随 React 主版本。通知触发逻辑未变。 |
 | **`0.6.0`** | `0.2.3-alpha.2` | 只在主任务真正结束时通知。goal 仍在自动续跑时不再每轮弹一张完成卡；主会话还有子代理在跑时先压住，子代理结束而主会话确实停住才补发。设置里的「子任务 / 后台任务完成时通知」现在真正覆盖子代理会话：开启后每个结束的子会话都会生成一张带目录标签的「子任务完成 / 子任务失败」卡，默认保持关闭。 |
 | `0.5.2` | `0.2.3-alpha.2` | 修复「通知已处理、标签页提示还在」：关闭/全部清除/回答/跳转卡片时立刻把它从未读集合里移除，并按仍在屏上的卡片重算提示；同时不再把宿主期间改过的会话标题回滚。 |
 | `0.5.1` | `0.2.3-alpha.2` | 修复浮层盖住会话工具栏的问题：起点改为量取会话正文上沿（再下移 8px，56px 为下限），不再是写死的 56px 偏移，并随窗口尺寸与缩放跟随。屏幕右上仍用自己的变量定位。 |
@@ -140,7 +141,8 @@ dsh plugin --profile web add "link:$(pwd)"
 - 两处声明决定插件能否加载：`dsh.engines.dsh` 与每一个 `@deepseek-ai/dsh-*` peer 都写同一条要求，自 `0.4.1` 起为 `>=0.1.7-rc.1 <0.3.0`。DSH 会在 profile 加载时拒绝不兼容的 bundle，范围写错就会静默丢掉插件——旧的 `<0.2.0` 上限在 `0.2.0` 正式版上正是如此。
 - **交互门禁只在「还没等到人回答」时压住完成通知。** DSH 的执行审批与计划审批都是在**提问的那个回合内**解决的（`approval.request()` 必须处于打开的回合中并原地等待结果；`exit_plan_mode` 把结论交回同一回合），所以接着干活的回合就是提问的那个回合，它的结束就是用户任务的完成。`0.4.2` 以此为规则；`0.3.2`–`0.4.1` 压掉了整个回合，于是每个带审批的任务都静默丢失完成通知。
 - `@deepseek-ai/schemastery` 是 **peer**，不是普通依赖：DSH 只会把 **link 形态**插件的 peer 解析到当前安装；若仍写成普通依赖，`link:` 安装的 Host 半会导入失败。
-- **声明的是「实测验证过的版本」，不是语义化猜测。** `dsh.compatibility.dshReleases` 列出真正启动验证过的每个版本（截至 `0.5.2`：`0.1.7-rc.1`、`0.1.7-rc.2`、`0.2.0-rc.1`、`0.2.0-rc.2`、`0.2.1-alpha.1`、`0.2.1-alpha.3`、`0.2.1-alpha.4`、`0.2.1-alpha.5`、`0.2.1-rc.2`、`0.2.1-rc.3`、`0.2.1-rc.4`、`0.2.2-alpha.2`、`0.2.2-alpha.3`、`0.2.2-rc.1`、`0.2.2-rc.3`、`0.2.2-rc.4`、`0.2.2-rc.5`、`0.2.3-alpha.2`），一旦其中某个落在声明范围之外，`npm run pack:check` 会直接失败。
+- **声明的是「实测验证过的版本」，不是语义化猜测。** `dsh.compatibility.dshReleases` 列出真正启动验证过的每个版本（截至 `0.6.1`：`0.1.7-rc.1`、`0.1.7-rc.2`、`0.2.0-rc.1`、`0.2.0-rc.2`、`0.2.1-alpha.1`、`0.2.1-alpha.3`、`0.2.1-alpha.4`、`0.2.1-alpha.5`、`0.2.1-rc.2`、`0.2.1-rc.3`、`0.2.1-rc.4`、`0.2.2-alpha.2`、`0.2.2-alpha.3`、`0.2.2-rc.1`、`0.2.2-rc.3`、`0.2.2-rc.4`、`0.2.2-rc.5`、`0.2.3-alpha.2`、`0.2.3-alpha.3`），一旦其中某个落在声明范围之外，`npm run pack:check` 会直接失败。
+- **测试跑在页面真正提供的运行时上。** `scripts/host-runtime.mjs` 记录一次发布实测过的 DSH 版本以及 React、Cordis、schemastery 版本；`npm run pack:check` 会拒绝无法接受这些版本的 peer 或 devDependency，因此「只支持 React 18 的 peer」「排除宿主 prerelease 的 Cordis 范围」不会再被当成兼容性声明发出去。同一组版本必须同时出现在 `dshReleases`、CHANGELOG 与中英文 README 中。
 
 以下截图来自此前的浏览器验证，并非本次 RC 的新视觉测试；本次验证覆盖接口兼容性、自动化测试与实时浮层注册，不包含新的视觉或声音实测。此前在 390px 手机视口检查：设置控件会重排，Toast 会满宽显示且不会被移动端侧栏遮挡。
 
@@ -148,7 +150,7 @@ dsh plugin --profile web add "link:$(pwd)"
   <img src="./assets/mobile.png" width="34%" alt="390px 手机视口：增强版通知栈满宽显示，最新通知下方有等距状态色边缘">
 </p>
 
-本次发布时 npm DSH 的 `latest` 与 `next` 都指向 `0.2.2-rc.5`，而本次实测的 `0.2.3-alpha.2` 在 `alpha` 渠道。两者都在已验证列表里，跑哪个都安全；只是 `latest` 还没跟上 `0.2.3` 这条线。
+本次发布时 npm DSH 的 `latest` 与 `next` 都指向 `0.2.2-rc.5`，而本次实测的 `0.2.3-alpha.3` 在 `alpha` 渠道。两者都在已验证列表里，跑哪个都安全；只是 `latest` 还没跟上 `0.2.3` 这条线。
 
 ## 卸载
 
@@ -166,6 +168,7 @@ npm run verify     # typecheck + 测试 + 构建 + 打包检查
 npm run test       # node --test test/*.test.js
 npm run build      # dist/index.js、dist/client.js
 npm run pack:check # 发布前置条件 + 客户端注册校验
+npm run host:smoke -- /path/to/node_modules/@deepseek-ai/dsh  # 用该安装自带的依赖启动构建后的 Host 半边
 ```
 
 ## 发版
@@ -173,8 +176,8 @@ npm run pack:check # 发布前置条件 + 客户端注册校验
 发版由 tag 驱动。更新 `package.json` 与锁文件根版本、同步中英文 README 和 DSH 声明、将对应 CHANGELOG 段落移出 `Unreleased`、编写 `release-notes/v<版本>.md` 后，推送发版提交与 tag：
 
 ```sh
-git tag v0.6.0
-git push origin v0.6.0
+git tag v0.6.1
+git push origin v0.6.1
 ```
 
 发版工作流会运行 `npm run verify`、打包插件、通过 npm trusted publishing（OIDC）发布，并创建附带 tarball 与 sha256 的 GitHub Release。

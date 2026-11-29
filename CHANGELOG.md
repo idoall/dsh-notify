@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). GitHub Releases use the same bilingual layout as [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.1.6-alpha.1).
 
+## [0.6.1] - 2026-11-29
+
+### Fixed
+
+- **A folded card no longer stays in the tab order on React 19.** The toast rendered `inert` as an empty string, which React 19 treats as `false` — and warns about on every render — so the cards behind the newest one in a folded pile stayed focusable and clickable. The value now follows the React major the page hands the bundle: boolean `true` on 19, the attribute string on 18. The folded-pile test now asserts the attribute on every card behind the first.
+
+### Changed
+
+- **The declared runtime matches the host.** The `react` peer still said `^18.2.0` although DSH `0.2.3-alpha.2` already serves React 19.3, and the Cordis and schemastery peers (`^4.0.4`, `^3.18.4`) did not admit the host's `4.2.0-alpha.2` / `3.20.0-alpha.2` prereleases, so a fresh install could resolve a React 18 or an older Cordis next to a React 19 page. Both peers now name both lines, and the `react` / `react-dom` devDependencies move to `19.3.1` with `@types/react` at `19.3`, so the suite runs on the runtime the page provides.
+- **The release gate can no longer ship that gap.** `scripts/host-runtime.mjs` names the DSH, React, Cordis and schemastery versions a release was verified against; `npm run pack:check` refuses peers or devDependencies that cannot admit them, and refuses a `dshReleases` list that omits the verified DSH release. Prerelease admission follows npm: `^4.0.4` alone never admits `4.2.0-alpha.2`.
+- **`npm run host:smoke` turns the boot into a check.** It copies `dist/` into a temporary tree whose `node_modules` point at an installed DSH, then uses that installation's own Cordis, schemastery and `evaluatePluginCompatibility`: no unmet requirement, a declared release, seven `auth: 'required'` routes, four live answers and clean disposal. The Cordis and schemastery devDependencies stay at the floors the `0.1.7` peer tree can resolve; only this smoke reaches the host versions.
+- Declare DeepSeek Harness `0.2.3-alpha.3` compatible while preserving `>=0.1.7-rc.1 <0.3.0` and every earlier verified release.
+
+### Verified
+
+- Static checks, **141 automated tests on React 19.3.1**, build and package checks pass. Host smoke on `0.2.3-alpha.3`: compatibility accepted and declared, `/health`, `/config`, `/sounds` and `/update` answered `200`, and disposal returned the fiber to inactive with every route removed.
+- The `0.2.3-alpha.2` → `0.2.3-alpha.3` upgrade guide names no new breaking change, and the release diff was read package by package. The renderer, settings-general, session and slots packages moved their internal imports to the `ui-slots/client` and `ui-primitives/client` subpaths, and the renderer gained a `moduleName` on slot props, but the `slots` service, the `settings.section` / `shell.overlay` seats, their `{ close }` / injected props, and every DOM hook the overlay measures (`data-conversation-content`, `data-conversation-scroll`, `data-sidebar-collapsed`, `data-rightbar-*`) are unchanged. `dsh-host-webserver`, `dsh-client-connection` and `dsh-jobs` are byte-identical, and the session and goal event payloads the Host half reads only gained members.
+
 ## [0.6.0] - 2026-11-28
 
 ### Added

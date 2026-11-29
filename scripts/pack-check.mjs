@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { Context, isConstructor } from '@deepseek-ai/cordis';
 import { checkReleaseMetadata } from './release-check.mjs';
+import { VERIFIED_HOST_RUNTIME } from './host-runtime.mjs';
 
 const required = ['package.json', 'cordis.patch.yml', 'dist/index.js', 'dist/core.js', 'dist/buffer.js', 'dist/sound-choices.js', 'dist/sounds.js', 'dist/update.js', 'dist/client.js'];
 for (const file of required) await access(file);
@@ -13,6 +14,7 @@ checkReleaseMetadata({
   readmes: Object.fromEntries(await Promise.all(['README.md', 'README.zh.md'].map(async name => [name, await readFile(name, 'utf8')]))),
   changelog: await readFile('CHANGELOG.md', 'utf8'),
   notes: await readFile(`release-notes/v${manifest.version}.md`, 'utf8'),
+  host: VERIFIED_HOST_RUNTIME,
 });
 if (manifest.main !== './dist/index.js' || manifest.exports?.['./client'] !== './dist/client.js') throw new Error('package exports do not expose Host and client builds');
 if (manifest.dsh?.client?.platform !== 'web' || manifest.dsh?.bundle?.patch !== './cordis.patch.yml') throw new Error('missing dsh client/bundle declarations');
