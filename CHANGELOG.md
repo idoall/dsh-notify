@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). GitHub Releases use the same bilingual layout as [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.1.6-alpha.1).
 
+## [0.6.2] - 2026-12-06
+
+### Changed
+
+- **Declares DeepSeek Harness `0.2.3-alpha.4` compatible.** `dsh.engines.dsh` already admitted the release, so this is one `dshReleases` row. Of the eight client and host packages the plugin binds — `dsh-client-ui-renderer`, `dsh-client-ui-layout`, `dsh-client-ui-settings`, `dsh-client-ui-settings-general`, `dsh-client-ui-session`, `dsh-host-webserver`, `dsh-jobs` and `dsh-client-connection` — every one is byte-identical across `alpha.3` → `alpha.4` apart from its own `package.json` version, and the page still serves React `19.3.1`. Only the host's Cordis (`4.2.0-alpha.2` → `4.2.0-alpha.3`) and schemastery (`3.20.0-alpha.2` → `3.20.0-alpha.3`) moved; the two breaks those carry — `ctx.emit()` isolating listener errors into one `AggregateError`, and a listener removed before its turn no longer running in an active dispatch — never reach this plugin, which emits no event and disposes no listener mid-dispatch. Notification behaviour is unchanged.
+- **The release gate now guards the Quick start line.** `npm run pack:check` compared the badge, the current-release sentence, the newest compatibility row, the release commands and the DSH requirement, but not the `Verified DeepSeek Harness version` line under Quick start, so that line could name an older host while every other claim moved. Both READMEs are now checked against the newest verified release, and the new test mutates that line in each language.
+
+### Verified
+
+- Static checks, **142 automated tests**, build and package checks pass.
+- Host smoke on `0.2.3-alpha.4`: the compatibility verdict accepted and declared, `/health`, `/config`, `/sounds` and `/update` answered `200`, and disposal returned the fiber to inactive with every route removed.
+- The `0.2.3-alpha.3` → `0.2.3-alpha.4` upgrade guide was read item by item. Its 25 entries cover Computer Use, Desktop channels, the directory picker, execution-environment protocol, message feedback, models Remote, pi-ai 1.8.0, PTC state loss, Session construction/data/store, the Session panel indicator and tool-call parent — none of them a surface this plugin registers or reads. The `settings.section` / `shell.overlay` seats, the `slots` service and the DOM hooks the overlay measures are untouched, as the byte-identical packages confirm.
+
 ## [0.6.1] - 2026-11-29
 
 ### Fixed

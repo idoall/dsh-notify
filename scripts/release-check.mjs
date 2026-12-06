@@ -68,6 +68,10 @@ export function checkReleaseMetadata({ manifest, lock, readmes, changelog, notes
     assert.ok(current?.includes(`**\`${version}\`**`) && current.includes(`**\`${latestHost}\`**`), `${name}: stale current release`);
     const newestRow = text.split('\n').find(line => /^\| \*\*`\d/.test(line));
     assert.ok(newestRow?.startsWith(`| **\`${version}\`** | \`${latestHost}\``), `${name}: stale compatibility table`);
+    // The Quick start section names the release a reader should install against, so it has to move with
+    // the newest verified row; a stale line here sends a reader to an older host.
+    const verifiedLine = text.split('\n').find(line => /^- (?:Verified DeepSeek Harness version:|已验证的 DeepSeek Harness：)/.test(line));
+    assert.ok(verifiedLine?.includes(`\`${latestHost}\``), `${name}: stale Quick start verified DSH version`);
     assert.ok(text.includes(`git tag v${version}\n`) && text.includes(`git push origin v${version}\n`), `${name}: stale release commands`);
     assert.ok(text.includes(range), `${name}: missing DSH requirement`);
   }
