@@ -19,12 +19,20 @@ function fixture() {
     devDependencies: { react: '^19.3.1', 'react-dom': '^19.3.1', '@deepseek-ai/cordis': '^4.0.4', '@deepseek-ai/schemastery': '^3.18.4' },
     dsh: { engines: { dsh: range }, compatibility: { dshReleases: { '0.2.2-alpha.2': 'compatible', [host.dsh]: 'compatible' } } },
   };
-  const readme = `badge/DSH-0.2.2--alpha.3-\nCurrent release: **\`${version}\`** / **\`${host.dsh}\`**\n| **\`${version}\`** | \`${host.dsh}\` |\ngit tag v${version}\ngit push origin v${version}\n${range}`;
+  const readme = [
+    'badge/DSH-0.2.2--alpha.3-',
+    `Current release: **\`${version}\`** / **\`${host.dsh}\`**`,
+    `| **\`${version}\`** | \`${host.dsh}\` |`,
+    `git tag v${version}`,
+    `git push origin v${version}`,
+    range,
+    `- Verified DeepSeek Harness version: \`${host.dsh}\``,
+  ].join('\n');
   return {
     host,
     manifest,
     lock: { version, packages: { '': { version, peerDependencies: { ...manifest.peerDependencies }, devDependencies: { ...manifest.devDependencies } } } },
-    readmes: { 'README.md': readme, 'README.zh.md': readme.replace('Current release:', '当前发布：') },
+    readmes: { 'README.md': readme, 'README.zh.md': readme.replace('Current release:', '当前发布：').replace('Verified DeepSeek Harness version:', '已验证的 DeepSeek Harness：') },
     changelog: `# Changelog\n\n## [${version}] - 2026-11-03\n`,
     notes: ['cn', 'en'].map(lang => `<h3 id="${lang}-v0412">DSH Notify ${version}</h3>\n\`${host.dsh}\` / \`${range}\`\ndsh plugin --profile web add @idoall/dsh-notify@${version}`).join('\n'),
   };
@@ -44,6 +52,8 @@ test('runtime admission follows semver, including prerelease branches', () => {
   assert.equal(admits('^4.0.4 || ^4.2.0-alpha.2', '4.2.0-alpha.2'), true);
   assert.equal(admits('^19.3.1 || ^19.4.0-alpha.1', '19.4.0-alpha.1'), true);
   assert.equal(admits('^19.3.1', '19.4.0-alpha.1'), false);
+  assert.equal(admits('^3.18.4 || ^3.20.0-alpha.2', '3.20.0-alpha.3'), true, 'a prerelease branch admits a later prerelease of the same version tuple');
+  assert.equal(admits('^3.20.0-alpha.2', '3.20.1-alpha.1'), false, 'a later patch needs its own prerelease branch');
   assert.throws(() => admits('>=19', '19.3.1'), /runtime range/);
 });
 
@@ -83,6 +93,14 @@ test('release gate checks both README versions, badges, tables and commands', ()
       const data = fixture(); data.readmes[name] = data.readmes[name].replace(old, 'stale');
       assert.throws(() => checkReleaseMetadata(data), new RegExp(name.replaceAll('.', '\\.')));
     }
+  }
+});
+
+test('release gate rejects a Quick start line naming an older verified host', () => {
+  for (const name of ['README.md', 'README.zh.md']) {
+    const data = fixture();
+    data.readmes[name] = data.readmes[name].replace(/^(- (?:Verified DeepSeek Harness version:|已验证的 DeepSeek Harness：).*)`[^`]+`$/m, '$1`0.2.2-alpha.2`');
+    assert.throws(() => checkReleaseMetadata(data), new RegExp(name.replaceAll('.', '\\.')), `${name}: the Quick start verified host must name the verified release`);
   }
 });
 
