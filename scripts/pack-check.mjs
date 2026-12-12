@@ -2,7 +2,8 @@ import { access, readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { Context, isConstructor } from '@deepseek-ai/cordis';
-import { checkReleaseMetadata } from './release-check.mjs';
+import { admitsRelease, checkReleaseMetadata } from './release-check.mjs';
+import { compareVersions } from '../src/update.js';
 import { VERIFIED_HOST_RUNTIME } from './host-runtime.mjs';
 
 const required = ['package.json', 'cordis.patch.yml', 'dist/index.js', 'dist/core.js', 'dist/buffer.js', 'dist/sound-choices.js', 'dist/sounds.js', 'dist/update.js', 'dist/client.js'];
@@ -35,26 +36,14 @@ const verified = manifest.dsh?.compatibility?.dshReleases;
 if (verified === null || typeof verified !== 'object' || Array.isArray(verified) || Object.keys(verified).length === 0) {
   throw new Error('dsh.compatibility.dshReleases must name at least one verified release');
 }
-const rank = (version) => {
-  const [, major, minor, patch, pre = ''] = /^(\d+)\.(\d+)\.(\d+)(-.+)?$/.exec(version) ?? [];
-  if (major === undefined) throw new Error(`dsh.compatibility.dshReleases has a non-semver key ${JSON.stringify(version)}`);
-  // A release with a prerelease tag sorts below the same release without one.
-  return [Number(major), Number(minor), Number(patch), pre === '' ? 1 : 0, pre];
-};
-const compare = (left, right) => {
-  const [a, b] = [rank(left), rank(right)];
-  for (let index = 0; index < a.length; index += 1) {
-    if (a[index] === b[index]) continue;
-    return a[index] > b[index] ? 1 : -1;
-  }
-  return 0;
-};
 for (const [release, verdict] of Object.entries(verified)) {
   if (verdict !== 'compatible') throw new Error(`dsh.compatibility.dshReleases lists ${release} as ${JSON.stringify(verdict)}; only a verified release is declared`);
-  if (compare(release, floor) < 0 || compare(release, ceiling) >= 0) throw new Error(`dsh.compatibility.dshReleases names ${release}, which dsh.engines.dsh ${dshRange} does not admit`);
+  // The host's own prerelease rule decides, not an approximation of it: it admits a prerelease of the
+  // ceiling (`0.3.0-alpha.1` under `<0.3.0`) and refuses the ceiling itself.
+  if (!admitsRelease(dshRange, release)) throw new Error(`dsh.compatibility.dshReleases names ${release}, which dsh.engines.dsh ${dshRange} does not admit`);
 }
 const releases = Object.keys(verified);
-const lowest = releases.reduce((minimum, release) => (compare(release, minimum) < 0 ? release : minimum));
+const lowest = releases.reduce((minimum, release) => (compareVersions(release, minimum) < 0 ? release : minimum));
 if (lowest !== floor) throw new Error(`the lowest verified release must be the dsh.engines.dsh floor ${floor}, received ${lowest}`);
 // `@deepseek-ai/schemastery` is a peer, not a plain dependency: DSH 0.1.7 resolves only a linked plugin's
 // peer dependencies from the running installation, so a `link:` install would otherwise fail to import the

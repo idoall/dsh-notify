@@ -2,6 +2,27 @@ import assert from 'node:assert/strict';
 import { compareVersions, parseVersion } from '../src/update.js';
 
 /**
+ * Whether a `>=<floor> <ceiling>` DSH requirement admits `version`.
+ *
+ * DSH judges `engines.dsh` with `semver.satisfies(..., { includePrerelease: true })`, so a prerelease of
+ * the ceiling counts as below it: `0.3.0-alpha.1` satisfies `>=0.1.7-rc.1 <0.3.0`, while `0.3.0` itself
+ * does not. Ranking with this repository's own semver helpers keeps the gate and the host agreeing — a
+ * hand-rolled comparator that treated any prerelease as `alpha.9 < alpha.10` by string would not.
+ *
+ * @param range - the manifest's `dsh.engines.dsh`, and the value every `@deepseek-ai/dsh-*` peer repeats.
+ * @param version - a release named in `dsh.compatibility.dshReleases`.
+ * @returns whether the host requirement admits that release.
+ */
+export function admitsRelease(range, version) {
+  const match = /^>=(\S+) <(\S+)$/.exec(String(range).trim());
+  if (match === null) throw new Error(`unsupported dsh requirement ${JSON.stringify(range)}`);
+  const [, floor, ceiling] = match;
+  if (parseVersion(version) === undefined) throw new Error(`not a semantic version: ${JSON.stringify(version)}`);
+  if (parseVersion(floor) === undefined || parseVersion(ceiling) === undefined) throw new Error(`unsupported dsh requirement ${JSON.stringify(range)}`);
+  return compareVersions(version, floor) >= 0 && compareVersions(version, ceiling) < 0;
+}
+
+/**
  * Whether a caret alternative such as `^4.0.4` or `^4.2.0-alpha.2` admits `version`. A prerelease
  * only satisfies the branch that names a prerelease of the same major.minor.patch, which is how npm
  * resolves a peer: `^4.0.4` never admits `4.2.0-alpha.2`, while `^4.0.4 || ^4.2.0-alpha.2` does.
