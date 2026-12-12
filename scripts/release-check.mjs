@@ -78,6 +78,11 @@ export function checkReleaseMetadata({ manifest, lock, readmes, changelog, notes
   checkHostRuntime({ manifest, host });
   const releases = Object.keys(manifest.dsh.compatibility.dshReleases);
   const latestHost = releases.sort(compareVersions).at(-1);
+  // Both READMEs and the release notes are checked against the newest declared row, while the host smoke
+  // run only proves that the release it booted is declared. Neither direction notices a row added ahead
+  // of the booted one, so a release could be documented without ever having started. A row is earned by
+  // booting, which makes the newest declared release and the verified runtime the same release.
+  assert.equal(latestHost, host.dsh, `dsh.compatibility.dshReleases names ${latestHost} as the newest verified release but scripts/host-runtime.mjs was verified on ${host.dsh}`);
   const range = manifest.dsh.engines.dsh;
   assert.equal(lock.version, version, 'lockfile version must match package.json');
   assert.equal(lock.packages[''].version, version, 'lockfile root version must match package.json');

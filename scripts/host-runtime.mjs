@@ -7,8 +7,8 @@
  * installation upgrades.
  */
 export const VERIFIED_HOST_RUNTIME = Object.freeze({
-  dsh: '0.3.0-alpha.1',
+  dsh: '0.3.0-rc.1',
   react: '19.3.1',
-  cordis: '4.2.0-alpha.4',
-  schemastery: '3.20.0-alpha.4',
+  cordis: '4.2.0',
+  schemastery: '3.20.0',
 });

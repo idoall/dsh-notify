@@ -100,6 +100,24 @@ test('release gate requires the verified host release in dshReleases', () => {
   assert.throws(() => checkReleaseMetadata(data), /verified host|dshReleases/);
 });
 
+test('release gate requires the verified host runtime to be the newest declared release', () => {
+  // Every README claim — badge, current-release sentence, compatibility table, release commands — is
+  // checked against the newest `dshReleases` key, and the host smoke run checks the other direction:
+  // that the release it booted is declared. Neither sees a row added without a boot, which would leave
+  // `scripts/host-runtime.mjs` naming an older runtime while both READMEs document the newer one.
+  const data = fixture();
+  const newer = '0.2.3-alpha.4';
+  data.manifest.dsh.compatibility.dshReleases[newer] = 'compatible';
+  // Align both READMEs with the newer row so the mismatch under test is the only one left.
+  for (const name of Object.keys(data.readmes)) {
+    data.readmes[name] = data.readmes[name]
+      .replaceAll('badge/DSH-0.2.2--alpha.3-', 'badge/DSH-0.2.3--alpha.4-')
+      .replaceAll('0.2.2-alpha.3', newer);
+  }
+  data.notes = data.notes.replaceAll('0.2.2-alpha.3', newer);
+  assert.throws(() => checkReleaseMetadata(data), /newest (?:declared|verified) release|verified host/);
+});
+
 test('release gate rejects stale lockfile versions and DSH peer ranges', () => {
   for (const mutate of [f => { f.lock.version = '0.4.11'; }, f => { f.lock.packages[''].version = '0.4.11'; }, f => { f.lock.packages[''].peerDependencies['@deepseek-ai/dsh-jobs'] = '>=0.1.7-rc.1 <0.2.0'; }]) {
     const data = fixture(); mutate(data); assert.throws(() => checkReleaseMetadata(data), /lockfile/);

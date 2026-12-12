@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). GitHub Releases use the same bilingual layout as [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.1.6-alpha.1).
 
+## [0.6.4] - 2026-12-12
+
+### Changed
+
+- **Declares DeepSeek Harness `0.3.0-rc.1` compatible.** `dsh.engines.dsh` already admitted the release — the host judges the range with `semver.satisfies(..., { includePrerelease: true })`, so `>=0.1.7-rc.1 <0.3.0` accepts a prerelease of its own ceiling — so this is one `dshReleases` row. All eight client and host packages the plugin binds — `dsh-client-ui-renderer`, `dsh-client-ui-layout`, `dsh-client-ui-settings`, `dsh-client-ui-settings-general`, `dsh-client-ui-session`, `dsh-host-webserver`, `dsh-jobs` and `dsh-client-connection` — are byte-identical across `0.3.0-alpha.1` → `0.3.0-rc.1` apart from their own `package.json` versions, and `dsh-client-ui-settings-general`'s client bundle differs only in the version constant it displays. The page still serves React `19.3.1`. The host's Cordis moves `4.2.0-alpha.4` → `4.2.0` and schemastery `3.20.0-alpha.4` → `3.20.0`, both promotions to stable: neither package's source changed at all, only the version strings in their manifests and the stable versions of their own dependencies. Notification behaviour is unchanged.
+- **The release gate refuses a release that was never booted.** `npm run pack:check` checked that the runtime named in `scripts/host-runtime.mjs` appears in `dsh.compatibility.dshReleases`, and it checked both READMEs against the newest row — but neither direction noticed a row *newer* than the booted runtime, so a release could be documented without ever having started. The gate now requires the newest declared release to be the verified runtime itself, and a new test adds a newer row to an otherwise aligned fixture to prove the refusal.
+
+### Verified
+
+- Static checks, **144 automated tests**, build and package checks pass.
+- Host smoke on `0.3.0-rc.1`: the compatibility verdict accepted and declared, seven `auth: 'required'` routes registered, `/health`, `/config`, `/sounds` and `/update` answered `200`, and disposal returned the fiber to inactive with every route removed.
+- The `0.3.0-alpha.1` → `0.3.0-rc.1` upgrade guide was read item by item. Its single entry removes the experimental `@deepseek-ai/dsh-client-ui-rewind` bundle, its `ctx.rewind` service, the `rewind` Remote and the sent-message retract control; this plugin never names any of them. The `settings.section` / `shell.overlay` seats, their options and props, the `slots` service, `uiSession.sessionStatus`, the `jobs` event filter and settlement payload, the route `auth` contract and the DOM hooks the overlay measures are all unchanged, as the byte-identical bound packages confirm.
+
 ## [0.6.3] - 2026-12-12
 
 ### Changed
