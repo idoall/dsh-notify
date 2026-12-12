@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { admits, checkReleaseMetadata } from '../scripts/release-check.mjs';
+import { admits, admitsRelease, checkReleaseMetadata } from '../scripts/release-check.mjs';
 
 const HOST = Object.freeze({ dsh: '0.2.2-alpha.3', react: '19.3.1', cordis: '4.2.0-alpha.2', schemastery: '3.20.0-alpha.2' });
 
@@ -55,6 +55,25 @@ test('runtime admission follows semver, including prerelease branches', () => {
   assert.equal(admits('^3.18.4 || ^3.20.0-alpha.2', '3.20.0-alpha.3'), true, 'a prerelease branch admits a later prerelease of the same version tuple');
   assert.equal(admits('^3.20.0-alpha.2', '3.20.1-alpha.1'), false, 'a later patch needs its own prerelease branch');
   assert.throws(() => admits('>=19', '19.3.1'), /runtime range/);
+});
+
+test('dsh requirement admission follows the host prerelease rule', () => {
+  // DSH evaluates engines.dsh with semver.satisfies(..., { includePrerelease: true }), so a prerelease of
+  // the ceiling is admitted while the ceiling itself is not. The gate has to agree with the host, or a
+  // published release could be one the host refuses to load.
+  const range = '>=0.1.7-rc.1 <0.3.0';
+  assert.equal(admitsRelease(range, '0.1.7-rc.1'), true, 'the floor itself is admitted');
+  assert.equal(admitsRelease(range, '0.1.7'), true, 'the release the floor prereleases is admitted');
+  assert.equal(admitsRelease(range, '0.1.6'), false, 'below the floor');
+  assert.equal(admitsRelease(range, '0.2.3-alpha.4'), true);
+  assert.equal(admitsRelease(range, '0.3.0-alpha.1'), true, 'a prerelease of the ceiling is admitted');
+  assert.equal(admitsRelease(range, '0.3.0-rc.10'), true, 'and every prerelease of it');
+  assert.equal(admitsRelease(range, '0.3.0'), false, 'the ceiling itself is not');
+  assert.equal(admitsRelease(range, '0.3.1-alpha.1'), false, 'nor a later patch');
+  assert.equal(admitsRelease(range, '0.4.0'), false);
+  assert.equal(admitsRelease(range, '0.3.0-alpha.9'), true, 'numeric prerelease identifiers rank by value');
+  assert.equal(admitsRelease(range, '0.2.9-alpha.10'), true);
+  assert.throws(() => admitsRelease('^0.2.0', '0.2.3'), /requirement/);
 });
 
 test('release gate requires peers that admit the verified host runtime', () => {

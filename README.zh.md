@@ -6,7 +6,7 @@
   <a href="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml"><img src="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.npmjs.com/package/@idoall/dsh-notify"><img src="https://img.shields.io/npm/v/@idoall/dsh-notify?label=npm&color=CB3837" alt="npm 版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F172A" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/DSH-0.2.3--alpha.4-4B6BFB" alt="DSH 0.2.3-alpha.4">
+  <img src="https://img.shields.io/badge/DSH-0.3.0--alpha.1-4B6BFB" alt="DSH 0.3.0-alpha.1">
 </p>
 
 <p align="center"><a href="README.md">English</a> | 中文</p>
@@ -46,7 +46,7 @@
 
 - 带 Web profile 的 DeepSeek Harness
 - 当前 DSH 需要 24.x 系列中的 Node.js 24.22.3 或更高，或 26.13.1 或更高（插件自身声明 Node.js 20+）
-- 已验证的 DeepSeek Harness：`0.2.3-alpha.4`
+- 已验证的 DeepSeek Harness：`0.3.0-alpha.1`
 
 从 npm 安装：
 
@@ -100,10 +100,11 @@ dsh plugin --profile web add "link:$(pwd)"
 
 ## 兼容性
 
-当前发布：插件 **`0.6.2`** 已在 DeepSeek Harness **`0.2.3-alpha.4`** 上验证。
+当前发布：插件 **`0.6.3`** 已在 DeepSeek Harness **`0.3.0-alpha.1`** 上验证。
 
 | 插件 | 已验证的 DeepSeek Harness | 这一版是什么 |
 | --- | --- | --- |
+| **`0.6.3`** | `0.3.0-alpha.1` | 声明兼容 DSH `0.3.0-alpha.1`。`dsh.engines.dsh` 本来就接纳它——宿主用 `includePrerelease` 判定范围，`>=0.1.7-rc.1 <0.3.0` 因此接受它上限的预发布版本——所以只多一条 `dshReleases` 记录。绑定的 8 个包里有 5 个（`dsh-client-ui-renderer`、`dsh-client-ui-settings`、`dsh-client-connection`、`dsh-host-webserver`、`dsh-jobs`）在 `alpha.4` → `0.3.0-alpha.1` 之间除自身版本号外逐字节相同；`dsh-client-ui-session` 只差一个 source map。`dsh-client-ui-layout` 新增侧栏与右栏宽度持久化，并且不再为「没有离开原点」的拖拽上报位移，但它的 `shell.overlay` 注册与渲染逐字符相同，浮层量取的 DOM 钩子一个没变；`dsh-client-ui-settings-general` 去掉了内置「插件」导航图标，并在有新行注册到前面时保持首节选中。这两处都到不了本插件。发版闸门改用宿主自己的预发布规则判定实测版本，不再用本地近似。通知逻辑无源码改动。 |
 | **`0.6.2`** | `0.2.3-alpha.4` | 声明兼容 DSH `0.2.3-alpha.4`。它绑定的 8 个客户端与宿主包在 `alpha.3` → `alpha.4` 之间除各自版本号外逐字节相同，页面仍提供 React `19.3.1`；只有 Cordis `4.2.0-alpha.3` 与 schemastery `3.20.0-alpha.3` 变动，而这两处破坏 —— `ctx.emit()` 隔离监听器错误、派发中被移除的监听器不再执行 —— 都到不了本插件：它不 emit 事件，也不会在派发中注销监听器。发版闸门现在还会在 README 快速开始行写旧了已验证 DSH 时报错。通知源码无改动。 |
 | **`0.6.1`** | `0.2.3-alpha.3` | 声明兼容 DSH `0.2.3-alpha.3`，并让声明的运行时与宿主一致：peer 现在接受页面自 `0.2.3-alpha.2` 起提供的 React 19.3.1，以及宿主自带的 Cordis `4.2.0-alpha.2`、schemastery `3.20.0-alpha.2`；测试套件本身也跑在 React 19.3.1 上。修复折叠卡片仍留在 Tab 顺序里：React 19 把空字符串 `inert` 当作 false 并告警，取值现在跟随 React 主版本。通知触发逻辑未变。 |
 | **`0.6.0`** | `0.2.3-alpha.2` | 只在主任务真正结束时通知。goal 仍在自动续跑时不再每轮弹一张完成卡；主会话还有子代理在跑时先压住，子代理结束而主会话确实停住才补发。设置里的「子任务 / 后台任务完成时通知」现在真正覆盖子代理会话：开启后每个结束的子会话都会生成一张带目录标签的「子任务完成 / 子任务失败」卡，默认保持关闭。 |
@@ -177,8 +178,8 @@ npm run host:smoke -- /path/to/node_modules/@deepseek-ai/dsh  # 用该安装自�
 发版由 tag 驱动。更新 `package.json` 与锁文件根版本、同步中英文 README 和 DSH 声明、将对应 CHANGELOG 段落移出 `Unreleased`、编写 `release-notes/v<版本>.md` 后，推送发版提交与 tag：
 
 ```sh
-git tag v0.6.2
-git push origin v0.6.2
+git tag v0.6.3
+git push origin v0.6.3
 ```
 
 发版工作流会运行 `npm run verify`、打包插件、通过 npm trusted publishing（OIDC）发布，并创建附带 tarball 与 sha256 的 GitHub Release。
