@@ -6,7 +6,7 @@
   <a href="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml"><img src="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.npmjs.com/package/@idoall/dsh-notify"><img src="https://img.shields.io/npm/v/@idoall/dsh-notify?label=npm&color=CB3837" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F172A" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/DSH-0.3.0--rc.1-4B6BFB" alt="DSH 0.3.0-rc.1">
+  <img src="https://img.shields.io/badge/DSH-0.3.0--rc.2-4B6BFB" alt="DSH 0.3.0-rc.2">
 </p>
 
 <p align="center">English | <a href="README.zh.md">中文</a></p>
@@ -46,7 +46,7 @@ Requirements:
 
 - DeepSeek Harness with a Web profile
 - Node.js 24.22.3 or newer in the 24.x line, or 26.13.1 or newer, for current DSH (the plugin itself declares Node.js 20+)
-- Verified DeepSeek Harness version: `0.3.0-rc.1`
+- Verified DeepSeek Harness version: `0.3.0-rc.2`
 
 Install from npm into your Web profile:
 
@@ -100,10 +100,11 @@ Above the cards, the page shows the running version against the newest one on np
 
 ## Compatibility
 
-Current release: plugin **`0.6.4`** is verified against DeepSeek Harness **`0.3.0-rc.1`**.
+Current release: plugin **`0.6.5`** is verified against DeepSeek Harness **`0.3.0-rc.2`**.
 
 | Plugin | Verified DeepSeek Harness | What that version is |
 | --- | --- | --- |
+| **`0.6.5`** | `0.3.0-rc.2` | Declares DSH `0.3.0-rc.2` compatible. `dsh.engines.dsh` already admitted it — a prerelease of the range's own ceiling — so this is one `dshReleases` row. Twelve packages were diffed across `0.3.0-rc.1` → `0.3.0-rc.2`: the eight bound client and host packages plus `dsh-client-ui-slots`, `dsh-client-ui-primitives`, `dsh-settings` and `dsh-client-store`. Beyond version strings no shipped `.js` changed at all; the remaining differences are README wording that re-points dead `.agents/notes` links at `docs/subsystems/slots.md`, and source maps that follow those comments. The host's Cordis `4.2.0`, schemastery `3.20.0` and React `19.3.1` are unchanged. The single `0.3.0-rc.1` → `0.3.0-rc.2` upgrade-guide entry moves Computer use from an optional bundle to the built-in `ui-cua.enabled` setting and retires `@deepseek-ai/dsh-cua-bundle`, none of which this plugin names. `npm test` now runs the release gate over the committed files, so a half-finished release fails the ordinary test command. No notification source changes. |
 | **`0.6.4`** | `0.3.0-rc.1` | Declares DSH `0.3.0-rc.1` compatible. `dsh.engines.dsh` already admitted it — a prerelease of the range's own ceiling — so this is one `dshReleases` row. All eight bound packages are byte-identical across `0.3.0-alpha.1` → `0.3.0-rc.1` apart from their own versions (`dsh-client-ui-settings-general`'s client bundle differs only in the version constant it displays), and the page still serves React `19.3.1`. The host's Cordis `4.2.0-alpha.4` → `4.2.0` and schemastery `3.20.0-alpha.4` → `3.20.0` promoted to stable with no source change at all: only manifest version strings moved. The release gate now refuses a `dshReleases` row newer than the runtime `scripts/host-runtime.mjs` was verified on. No notification source changes. |
 | `0.6.3` | `0.3.0-alpha.1` | Declares DSH `0.3.0-alpha.1` compatible. `dsh.engines.dsh` already admitted it — the host judges the range with `includePrerelease`, so `>=0.1.7-rc.1 <0.3.0` accepts a prerelease of its own ceiling — so this is one `dshReleases` row. Five of the eight bound packages (`dsh-client-ui-renderer`, `dsh-client-ui-settings`, `dsh-client-connection`, `dsh-host-webserver`, `dsh-jobs`) are byte-identical across `alpha.4` → `0.3.0-alpha.1` apart from their own versions; `dsh-client-ui-session` differs only in a source map. `dsh-client-ui-layout` now saves the sidebar and right-panel widths and stops reporting a drag that never left its origin, but its `shell.overlay` registration and render are character-identical and every DOM hook the overlay measures is unchanged; `dsh-client-ui-settings-general` drops the built-in Plugins nav icon and keeps the first section selected when a row registers ahead of it. Neither reaches this plugin. The release gate now judges a verified release with the host's own prerelease rule instead of a local approximation. No notification source changes. |
 | `0.6.2` | `0.2.3-alpha.4` | Declares DSH `0.2.3-alpha.4` compatible. Of the eight client and host packages it binds, every one is byte-identical across `alpha.3` → `alpha.4` apart from its own version, and the page still serves React `19.3.1`. Only Cordis `4.2.0-alpha.3` and schemastery `3.20.0-alpha.3` moved, and their two breaks — `ctx.emit()` isolating listener errors, and a listener removed before its turn no longer running in an active dispatch — never reach this plugin, which emits no event and disposes no listener mid-dispatch. The release gate now also fails when a README's Quick start line names an older verified DSH. No notification source changes. |
@@ -179,8 +180,8 @@ npm run host:smoke -- /path/to/node_modules/@deepseek-ai/dsh  # boot the built H
 Releases are tag-driven. Bump `package.json` and the lockfile root versions, synchronize both READMEs and the DSH declarations, move the matching CHANGELOG section out of `Unreleased`, write `release-notes/v<version>.md`, then push the release commit and tag:
 
 ```sh
-git tag v0.6.4
-git push origin v0.6.4
+git tag v0.6.5
+git push origin v0.6.5
 ```
 
 The release workflow runs `npm run verify`, packs the plugin, publishes through npm trusted publishing (OIDC), and creates a GitHub Release with the package tarball and sha256.

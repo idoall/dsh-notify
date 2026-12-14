@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). GitHub Releases use the same bilingual layout as [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.1.6-alpha.1).
 
+## [0.6.5] - 2026-12-14
+
+### Changed
+
+- **Declares DeepSeek Harness `0.3.0-rc.2` compatible.** `dsh.engines.dsh` already admitted the release — the host judges the range with `semver.satisfies(..., { includePrerelease: true })`, so `>=0.1.7-rc.1 <0.3.0` accepts a prerelease of its own ceiling — so this is one `dshReleases` row. Twelve packages were diffed across `0.3.0-rc.1` → `0.3.0-rc.2`: the eight the plugin binds — `dsh-client-ui-renderer`, `dsh-client-ui-layout`, `dsh-client-ui-settings`, `dsh-client-ui-settings-general`, `dsh-client-ui-session`, `dsh-host-webserver`, `dsh-jobs` and `dsh-client-connection` — plus `dsh-client-ui-slots`, `dsh-client-ui-primitives`, `dsh-settings` and `dsh-client-store`, which carry the `slots` service the client binds and the settings document the manifest's peers name. Beyond version strings, no shipped `.js` changed at all. The remaining differences are README wording that re-points dead `.agents/notes` links at `docs/subsystems/slots.md`, and the source maps those comments regenerate. The host's Cordis `4.2.0`, schemastery `3.20.0` and React `19.3.1` are unchanged from `rc.1`. Notification behaviour is unchanged.
+- **`npm test` now runs the release gate over the committed files.** `npm run pack:check` was the only gate that read this repository's real release documents, so `npm test` could stay green with a half-finished release: `scripts/host-runtime.mjs` moved to a newer host while the manifest, lockfile, both READMEs, the CHANGELOG and the notes still named the previous one. `test/release-metadata.test.js` runs the same `checkReleaseMetadata()` over `package.json`, `package-lock.json`, `README.md`, `README.zh.md`, `CHANGELOG.md` and `release-notes/v<version>.md`, and separately asserts that every declared row is admitted by `dsh.engines.dsh` and that each `@deepseek-ai/dsh-*` peer repeats that one requirement.
+
+### Verified
+
+- Static checks, **146 automated tests**, build and package checks pass.
+- Host smoke on `0.3.0-rc.2`: the compatibility verdict accepted and declared, seven `auth: 'required'` routes registered, `/health`, `/config`, `/sounds` and `/update` answered `200`, and disposal returned the fiber to inactive with every route removed.
+- The `0.3.0-rc.1` → `0.3.0-rc.2` upgrade guide was read item by item. Its single entry moves Computer use from the optional `@deepseek-ai/dsh-cua-bundle` bundle to the built-in `ui-cua.enabled` profile setting and retires the bundle's exported patch; this plugin never names that bundle, its patch or that setting. The `settings.section` / `shell.overlay` seats, their options and props, the `slots` service, `uiSession.sessionStatus`, the `jobs` event filter and settlement payload, the route `auth` contract and the DOM hooks the overlay measures are all unchanged, as the unchanged bound packages confirm.
+
 ## [0.6.4] - 2026-12-12
 
 ### Changed
