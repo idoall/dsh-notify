@@ -6,7 +6,7 @@
   <a href="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml"><img src="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.npmjs.com/package/@idoall/dsh-notify"><img src="https://img.shields.io/npm/v/@idoall/dsh-notify?label=npm&color=CB3837" alt="npm 版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F172A" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/DSH-0.3.0--rc.2-4B6BFB" alt="DSH 0.3.0-rc.2">
+  <img src="https://img.shields.io/badge/DSH-0.3.0--rc.4-4B6BFB" alt="DSH 0.3.0-rc.4">
 </p>
 
 <p align="center"><a href="README.md">English</a> | 中文</p>
@@ -46,7 +46,8 @@
 
 - 带 Web profile 的 DeepSeek Harness
 - 当前 DSH 需要 24.x 系列中的 Node.js 24.22.3 或更高，或 26.13.1 或更高（插件自身声明 Node.js 20+）
-- 已验证的 DeepSeek Harness：`0.3.0-rc.2`
+- 支持的 DeepSeek Harness：`>=0.1.7-rc.1 <0.3.1`（`0.3.1` 以下的所有版本，含预发布版）
+- 已验证的 DeepSeek Harness：`0.3.0-rc.4`
 
 从 npm 安装：
 
@@ -100,10 +101,13 @@ dsh plugin --profile web add "link:$(pwd)"
 
 ## 兼容性
 
-当前发布：插件 **`0.6.5`** 已在 DeepSeek Harness **`0.3.0-rc.2`** 上验证。
+当前发布：插件 **`0.6.6`** 声明支持 DeepSeek Harness **`>=0.1.7-rc.1 <0.3.1`**——`0.3.1` 以下的所有版本，含预发布版。已在 **`0.3.0-rc.4`** 上实测启动。
 
-| 插件 | 已验证的 DeepSeek Harness | 这一版是什么 |
+兼容性由范围一次性声明：`0.3.0` 再发新的 RC 不需要插件跟着发版；同一条要求只写在 `dsh.engines.dsh` 一处，并由每个 `@deepseek-ai/dsh-*` peer 重复。`dsh.compatibility.dshReleases` 只记录实际启动实测过的版本——是证据，不是边界。
+
+| 插件 | 声明的 DeepSeek Harness | 这一版是什么 |
 | --- | --- | --- |
+| **`0.6.6`** | `>=0.1.7-rc.1 <0.3.1` | 声明兼容 DeepSeek Harness `>=0.1.7-rc.1 <0.3.1`——`0.3.1` 以下的所有版本，含预发布版——官方再发 `0.3.0` 的 RC 不再需要插件跟着发版。已在 `0.3.0-rc.4` 上实测启动。逐包比对了 `0.3.0-rc.2` → `0.3.0-rc.4` 的 12 个包：除版本号外随包 `.js` 一处未变（`dsh-client-ui-settings-general` 的客户端包只带了它显示的宿主版本常量）；其余差异只有 `package.json` 里的版本号与依赖版本钉。`0.3.0-rc.2` → `0.3.0-rc.3` → `0.3.0-rc.4` 的升级指南新增 4 条——Chat 预设的工具集与工作目录提示、Computer Use 默认提供内置 `computer-use` 技能、Computer Use 默认开启、旧 CUA 构建产物清理——都不是本插件注册或读取的表面。Cordis `4.2.0` → `4.2.1`、schemastery `3.20.0` → `3.20.1` 是补丁版，源码未变。发版闸门改为范围式：`dshReleases` 只记录实测启动过的版本，是证据而不是边界，也不再要求它的最后一行就是实测运行时。通知逻辑无源码改动。 |
 | **`0.6.5`** | `0.3.0-rc.2` | 声明兼容 DSH `0.3.0-rc.2`。`dsh.engines.dsh` 本来就接纳它——它是范围自身上限的预发布版本——所以本次只多一条 `dshReleases` 记录。逐包比对了 `0.3.0-rc.1` → `0.3.0-rc.2` 的 12 个包：绑定的 8 个客户端与宿主包，加上 `dsh-client-ui-slots`、`dsh-client-ui-primitives`、`dsh-settings` 与 `dsh-client-store`。除版本号外，随包发布的 `.js` 一处未变；其余差异只有 README 把失效的 `.agents/notes` 链接改指向 `docs/subsystems/slots.md`，以及随这些注释变化的 source map。宿主的 Cordis `4.2.0`、schemastery `3.20.0` 与 React `19.3.1` 均未变动。`0.3.0-rc.1` → `0.3.0-rc.2` 的升级指南只有一条：Computer use 从可选 bundle 改为内置 `ui-cua.enabled` 设置并退役 `@deepseek-ai/dsh-cua-bundle`，本插件从未引用其中任何一个。`npm test` 现在会把发版闸门跑在已提交的文件上，半完成状态的发版会直接让常规测试失败。通知逻辑无源码改动。 |
 | **`0.6.4`** | `0.3.0-rc.1` | 声明兼容 DSH `0.3.0-rc.1`。`dsh.engines.dsh` 本来就接纳它——它是范围自身上限的预发布版本——所以本次只多一条 `dshReleases` 记录。8 个绑定包在 `0.3.0-alpha.1` → `0.3.0-rc.1` 之间除自身版本号外逐字节相同（`dsh-client-ui-settings-general` 的客户端包只改了它显示的版本常量），页面仍然提供 React `19.3.1`。宿主的 Cordis `4.2.0-alpha.4` → `4.2.0`、schemastery `3.20.0-alpha.4` → `3.20.0` 转为正式版，源码零改动：只有清单里的版本号变了。发版闸门现在会拒绝比 `scripts/host-runtime.mjs` 实测运行时更新的 `dshReleases` 行。通知逻辑无源码改动。 |
 | `0.6.3` | `0.3.0-alpha.1` | 声明兼容 DSH `0.3.0-alpha.1`。`dsh.engines.dsh` 本来就接纳它——宿主用 `includePrerelease` 判定范围，`>=0.1.7-rc.1 <0.3.0` 因此接受它上限的预发布版本——所以只多一条 `dshReleases` 记录。绑定的 8 个包里有 5 个（`dsh-client-ui-renderer`、`dsh-client-ui-settings`、`dsh-client-connection`、`dsh-host-webserver`、`dsh-jobs`）在 `alpha.4` → `0.3.0-alpha.1` 之间除自身版本号外逐字节相同；`dsh-client-ui-session` 只差一个 source map。`dsh-client-ui-layout` 新增侧栏与右栏宽度持久化，并且不再为「没有离开原点」的拖拽上报位移，但它的 `shell.overlay` 注册与渲染逐字符相同，浮层量取的 DOM 钩子一个没变；`dsh-client-ui-settings-general` 去掉了内置「插件」导航图标，并在有新行注册到前面时保持首节选中。这两处都到不了本插件。发版闸门改用宿主自己的预发布规则判定实测版本，不再用本地近似。通知逻辑无源码改动。 |
@@ -180,8 +184,8 @@ npm run host:smoke -- /path/to/node_modules/@deepseek-ai/dsh  # 用该安装自�
 发版由 tag 驱动。更新 `package.json` 与锁文件根版本、同步中英文 README 和 DSH 声明、将对应 CHANGELOG 段落移出 `Unreleased`、编写 `release-notes/v<版本>.md` 后，推送发版提交与 tag：
 
 ```sh
-git tag v0.6.5
-git push origin v0.6.5
+git tag v0.6.6
+git push origin v0.6.6
 ```
 
 发版工作流会运行 `npm run verify`、打包插件、通过 npm trusted publishing（OIDC）发布，并创建附带 tarball 与 sha256 的 GitHub Release。

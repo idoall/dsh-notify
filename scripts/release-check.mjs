@@ -74,30 +74,40 @@ export function checkHostRuntime({ manifest, host }) {
 export function checkReleaseMetadata({ manifest, lock, readmes, changelog, notes, host }) {
   const version = manifest.version;
   assert.ok(host !== null && typeof host === 'object', 'release metadata must name the verified host runtime');
-  assert.equal(manifest.dsh?.compatibility?.dshReleases?.[host.dsh], 'compatible', `dsh.compatibility.dshReleases must name the verified host ${host.dsh}`);
+  // The compatibility claim is the range, not a row per DSH release. The range has to admit the runtime
+  // this release was boot-tested on, and it is the single value both READMEs and the release notes state.
+  const range = manifest.dsh?.engines?.dsh;
+  assert.equal(typeof range, 'string', 'dsh.engines.dsh must declare the supported host range');
+  assert.ok(admitsRelease(range, host.dsh), `dsh.engines.dsh ${range} does not admit the verified host ${host.dsh}`);
+  const releases = manifest.dsh?.compatibility?.dshReleases;
+  assert.ok(releases !== null && typeof releases === 'object' && !Array.isArray(releases), 'dsh.compatibility.dshReleases must record the boot-verified releases');
+  // `dshReleases` is evidence, not the boundary: every row is a release that was booted and that the range
+  // admits, and the runtime this release was verified on is one of them. Rows may lag behind the newest
+  // DSH release — the range already admits it, so no plugin release is due until the range itself moves.
+  assert.equal(releases[host.dsh], 'compatible', `dsh.compatibility.dshReleases must name the verified host ${host.dsh}`);
+  for (const [release, verdict] of Object.entries(releases)) {
+    assert.equal(verdict, 'compatible', `dsh.compatibility.dshReleases lists ${release} as ${JSON.stringify(verdict)}; only a boot-verified release is declared`);
+    assert.ok(admitsRelease(range, release), `dsh.compatibility.dshReleases names ${release}, which dsh.engines.dsh ${range} does not admit`);
+  }
   checkHostRuntime({ manifest, host });
-  const releases = Object.keys(manifest.dsh.compatibility.dshReleases);
-  const latestHost = releases.sort(compareVersions).at(-1);
-  // Both READMEs and the release notes are checked against the newest declared row, while the host smoke
-  // run only proves that the release it booted is declared. Neither direction notices a row added ahead
-  // of the booted one, so a release could be documented without ever having started. A row is earned by
-  // booting, which makes the newest declared release and the verified runtime the same release.
-  assert.equal(latestHost, host.dsh, `dsh.compatibility.dshReleases names ${latestHost} as the newest verified release but scripts/host-runtime.mjs was verified on ${host.dsh}`);
-  const range = manifest.dsh.engines.dsh;
   assert.equal(lock.version, version, 'lockfile version must match package.json');
   assert.equal(lock.packages[''].version, version, 'lockfile root version must match package.json');
   assert.deepEqual(lock.packages[''].peerDependencies, manifest.peerDependencies, 'lockfile peers must match package.json');
   assert.deepEqual(lock.packages[''].devDependencies, manifest.devDependencies, 'lockfile devDependencies must match package.json');
   for (const [name, text] of Object.entries(readmes)) {
-    assert.ok(text.includes(`badge/DSH-${latestHost.replaceAll('-', '--')}-`), `${name}: stale DSH badge`);
+    assert.ok(text.includes(`badge/DSH-${host.dsh.replaceAll('-', '--')}-`), `${name}: stale DSH badge`);
     const current = text.split('\n').find(line => /^(Current release:|当前发布：)/.test(line));
-    assert.ok(current?.includes(`**\`${version}\`**`) && current.includes(`**\`${latestHost}\`**`), `${name}: stale current release`);
+    assert.ok(current?.includes(`**\`${version}\`**`) && current.includes(`**\`${range}\`**`), `${name}: stale current release`);
+    // The newest row declares the range; the boot-verified runtime is named in the lead sentence,
+    // the badge and Quick start.
     const newestRow = text.split('\n').find(line => /^\| \*\*`\d/.test(line));
-    assert.ok(newestRow?.startsWith(`| **\`${version}\`** | \`${latestHost}\``), `${name}: stale compatibility table`);
-    // The Quick start section names the release a reader should install against, so it has to move with
-    // the newest verified row; a stale line here sends a reader to an older host.
+    assert.ok(newestRow?.startsWith(`| **\`${version}\`** | \`${range}\` |`), `${name}: stale compatibility table`);
+    // Quick start states both halves: the range a reader can install against, and the host this release
+    // was actually booted on. A stale line here would send a reader to the wrong host or the wrong claim.
+    const supportedLine = text.split('\n').find(line => /^- (?:Supported DeepSeek Harness|支持的 DeepSeek Harness)[:：]/.test(line));
+    assert.ok(supportedLine?.includes(`\`${range}\``), `${name}: stale Quick start supported DSH range`);
     const verifiedLine = text.split('\n').find(line => /^- (?:Verified DeepSeek Harness version:|已验证的 DeepSeek Harness：)/.test(line));
-    assert.ok(verifiedLine?.includes(`\`${latestHost}\``), `${name}: stale Quick start verified DSH version`);
+    assert.ok(verifiedLine?.includes(`\`${host.dsh}\``), `${name}: stale Quick start verified DSH version`);
     assert.ok(text.includes(`git tag v${version}\n`) && text.includes(`git push origin v${version}\n`), `${name}: stale release commands`);
     assert.ok(text.includes(range), `${name}: missing DSH requirement`);
   }
@@ -107,5 +117,5 @@ export function checkReleaseMetadata({ manifest, lock, readmes, changelog, notes
     assert.ok(notes.includes(`id="${language}-v${version.replaceAll('.', '')}">DSH Notify ${version}</h3>`), `missing ${language} release heading`);
   }
   assert.equal(notes.split(`dsh plugin --profile web add @idoall/dsh-notify@${version}`).length - 1, 2, 'both release upgrade commands must match');
-  assert.ok(notes.includes(`\`${latestHost}\``) && notes.includes(`\`${range}\``), 'release notes must name supported DSH version and range');
+  assert.ok(notes.includes(`\`${host.dsh}\``) && notes.includes(`\`${range}\``), 'release notes must name supported DSH version and range');
 }
