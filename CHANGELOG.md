@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). GitHub Releases use the same bilingual layout as [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.1.6-alpha.1).
 
+## [0.6.6] - 2026-12-20
+
+### Changed
+
+- **Compatibility is declared by range: `>=0.1.7-rc.1 <0.3.1`.** `dsh.engines.dsh` and all four `@deepseek-ai/dsh-*` peers move their ceiling from `<0.3.0` to `<0.3.1`. The host judges the range with `semver.satisfies(..., { includePrerelease: true })`, so every 0.3.0 build — RCs included — plus 0.3.0 itself and prereleases of 0.3.1 are admitted, while `0.3.1` and later are refused. A new official `0.3.0` RC now loads without another plugin release. `dsh.compatibility.dshReleases` keeps the boot-tested releases as evidence (`0.3.0-rc.4` added) and is no longer the compatibility boundary.
+- **The release gate stops chasing DSH releases.** It previously required the newest `dshReleases` row to be exactly the runtime in `scripts/host-runtime.mjs`, so every DSH RC forced a plugin release. The gate now requires the declared range to admit the verified runtime, requires the verified runtime to be one of the boot-tested rows, and requires every row to be admitted by the range — rows may lag behind a newer DSH release without anything to publish. Both READMEs state the supported range (Quick start gains a `Supported DeepSeek Harness` line, the compatibility table now declares the range) alongside the exact runtime this release was booted on; `test/release-metadata.test.js` pins the range to `>=0.1.7-rc.1 <0.3.1` and checks that every version below 0.3.1 is admitted.
+
+### Verified
+
+- Static checks, **151 automated tests**, build and package checks pass.
+- Host smoke on `0.3.0-rc.4`: the compatibility verdict accepted and declared, seven `auth: 'required'` routes registered, `/health`, `/config`, `/sounds` and `/update` answered `200`, and disposal returned the fiber to inactive with every route removed.
+- Twelve packages were diffed across `0.3.0-rc.2` → `0.3.0-rc.4`: the eight the plugin binds — `dsh-client-ui-renderer`, `dsh-client-ui-layout`, `dsh-client-ui-settings`, `dsh-client-ui-settings-general`, `dsh-client-ui-session`, `dsh-host-webserver`, `dsh-jobs`, `dsh-client-connection` — plus `dsh-client-ui-slots`, `dsh-client-ui-primitives`, `dsh-settings` and `dsh-client-store`. Beyond version strings no shipped `.js` changed at all (`dsh-client-ui-settings-general`'s client bundle only carries the host version constant it displays); the remaining differences are `package.json` version and dependency pins. Cordis `4.2.0` → `4.2.1` and schemastery `3.20.0` → `3.20.1` are patch releases whose source is unchanged.
+- The `0.3.0-rc.2` → `0.3.0-rc.3` → `0.3.0-rc.4` upgrade guides were read item by item. `v0.3.0-rc.3` has no entry; `v0.3.0-rc.2` adds four: the built-in Chat preset omits the working-directory line and limits tools to Web search and fetch, native Computer Use providers offer the built-in `computer-use` skill by default, Computer Use is on by default on macOS and Windows, and old CUA build output may stop `make clean`. None of them names a surface this plugin registers or reads. Notification behaviour is unchanged.
+
 ## [0.6.5] - 2026-12-14
 
 ### Changed

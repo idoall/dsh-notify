@@ -44,8 +44,9 @@ try {
 
   const verdict = evaluatePluginCompatibility(manifest);
   assert.equal(verdict, undefined, `host ${dsh.version} rejects this plugin: ${JSON.stringify(verdict)}`);
-  // A boot is the only thing that justifies a `dshReleases` row, so a running release the manifest does
-  // not name is a release claim left behind, not a pass.
+  // `dshReleases` is boot-tested evidence, not the compatibility boundary: the range admits every DSH
+  // release below its ceiling without a plugin release, and a row is earned only by booting it. A
+  // release this smoke run booted but the manifest does not name would leave the evidence behind.
   assert.equal(manifest.dsh.compatibility.dshReleases[dsh.version], 'compatible', `host dsh ${dsh.version} booted but dsh.compatibility.dshReleases does not name it`);
   console.log(`host dsh ${dsh.version}: compatibility accepted and declared`);
 
