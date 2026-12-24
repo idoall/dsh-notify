@@ -33,16 +33,16 @@ test('this repository releases the metadata it actually verified', async () => {
   assert.ok(admitsRelease(range, data.host.dsh), `the declared range ${range} must admit the boot-verified host ${data.host.dsh}`);
 });
 
-test('this repository supports every DSH release below 0.3.1 by range, not by a new row per RC', async () => {
+test('this repository supports every DSH release below 0.4.0 by range, not by a new row per RC', async () => {
   const { manifest } = await repository();
   const range = manifest.dsh.engines.dsh;
-  assert.equal(range, '>=0.1.7-rc.1 <0.3.1', 'the declared range is the compatibility claim');
-  // DSH judges the range with includePrerelease, so every 0.3.0 prerelease and 0.3.0 itself fall below
-  // 0.3.1 and load without another plugin release — and so do prereleases of 0.3.1 itself.
-  for (const release of ['0.1.7-rc.1', '0.1.7', '0.2.0-rc.1', '0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.0-rc.2', '0.3.0-rc.4', '0.3.0-rc.99', '0.3.0', '0.3.1-alpha.1']) {
-    assert.ok(admitsRelease(range, release), `${release} is below 0.3.1 and must load without a plugin release`);
+  assert.equal(range, '>=0.1.7-rc.1 <0.4.0', 'the declared range is the compatibility claim');
+  // DSH judges the range with includePrerelease, so every 0.3.x release and every 0.4.0 prerelease —
+  // alpha, beta, rc — fall below 0.4.0 and load without another plugin release.
+  for (const release of ['0.1.7-rc.1', '0.1.7', '0.2.0-rc.1', '0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.0-rc.2', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0-rc.99', '0.3.0', '0.3.1', '0.4.0-alpha.1', '0.4.0-alpha.99', '0.4.0-rc.1']) {
+    assert.ok(admitsRelease(range, release), `${release} is below 0.4.0 and must load without a plugin release`);
   }
-  for (const release of ['0.3.1', '0.3.2', '0.4.0']) {
+  for (const release of ['0.4.0', '0.4.1', '0.5.0']) {
     assert.equal(admitsRelease(range, release), false, `${release} is outside the declared range`);
   }
 });
