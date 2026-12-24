@@ -6,7 +6,7 @@
   <a href="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml"><img src="https://github.com/idoall/dsh-notify/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.npmjs.com/package/@idoall/dsh-notify"><img src="https://img.shields.io/npm/v/@idoall/dsh-notify?label=npm&color=CB3837" alt="npm 版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0F172A" alt="MIT"></a>
-  <img src="https://img.shields.io/badge/DSH-0.3.0--rc.4-4B6BFB" alt="DSH 0.3.0-rc.4">
+  <img src="https://img.shields.io/badge/DSH-0.4.0--alpha.1-4B6BFB" alt="DSH 0.4.0-alpha.1">
 </p>
 
 <p align="center"><a href="README.md">English</a> | 中文</p>
@@ -46,8 +46,8 @@
 
 - 带 Web profile 的 DeepSeek Harness
 - 当前 DSH 需要 24.x 系列中的 Node.js 24.22.3 或更高，或 26.13.1 或更高（插件自身声明 Node.js 20+）
-- 支持的 DeepSeek Harness：`>=0.1.7-rc.1 <0.3.1`（`0.3.1` 以下的所有版本，含预发布版）
-- 已验证的 DeepSeek Harness：`0.3.0-rc.4`
+- 支持的 DeepSeek Harness：`>=0.1.7-rc.1 <0.4.0`（`0.4.0` 以下的所有版本，含预发布版）
+- 已验证的 DeepSeek Harness：`0.4.0-alpha.1`
 
 从 npm 安装：
 
@@ -101,12 +101,13 @@ dsh plugin --profile web add "link:$(pwd)"
 
 ## 兼容性
 
-当前发布：插件 **`0.6.6`** 声明支持 DeepSeek Harness **`>=0.1.7-rc.1 <0.3.1`**——`0.3.1` 以下的所有版本，含预发布版。已在 **`0.3.0-rc.4`** 上实测启动。
+当前发布：插件 **`0.6.7`** 声明支持 DeepSeek Harness **`>=0.1.7-rc.1 <0.4.0`**——`0.4.0` 以下的所有版本，含预发布版。已在 **`0.4.0-alpha.1`** 上实测启动。
 
-兼容性由范围一次性声明：`0.3.0` 再发新的 RC 不需要插件跟着发版；同一条要求只写在 `dsh.engines.dsh` 一处，并由每个 `@deepseek-ai/dsh-*` peer 重复。`dsh.compatibility.dshReleases` 只记录实际启动实测过的版本——是证据，不是边界。
+兼容性由范围一次性声明：`0.3.0` 或 `0.4.0` 再发新的预发布版（alpha、beta、rc）都不需要插件跟着发版；同一条要求只写在 `dsh.engines.dsh` 一处，并由每个 `@deepseek-ai/dsh-*` peer 重复。`dsh.compatibility.dshReleases` 只记录实际启动实测过的版本——是证据，不是边界。
 
 | 插件 | 声明的 DeepSeek Harness | 这一版是什么 |
 | --- | --- | --- |
+| **`0.6.7`** | `>=0.1.7-rc.1 <0.4.0` | 声明兼容 DeepSeek Harness `>=0.1.7-rc.1 <0.4.0`——`0.4.0` 以下的所有版本，含预发布版——`0.4.0-alpha.*` 与 `0.4.0-rc.*` 不需要 Plugin 跟着发版。已在 `0.4.0-alpha.1` 上实测启动。逐包比对了 `0.3.0-rc.4` → `0.4.0-alpha.1` 的 12 个绑定包：`dsh-client-ui-slots`、`dsh-settings` 只有文档、i18n 与依赖版本钉的变化；`dsh-client-ui-session` 另外把 `uiSession.x` 子服务键改成了 `uiSession:x`（本插件读取的是普通成员 `uiSession.pendingInteractions`，未变）；`dsh-jobs` 新增 `JobRegistry.detach()`、`'detached'` 事件与 `description`/`attached` 注册字段——都是增量，本插件使用的 `onJobDone` 未变；WebServer 的 `WebRoute` 契约（`kind`、`path`、`auth`、`handler`）、`settings.section` / `shell.overlay` 席位与 DOM 钩子均未变。Cordis `4.2.1` → `4.2.2-alpha.3`、schemastery `3.20.1` → `3.20.2-alpha.3` 由 peer 新增的预发布分支接纳。`v0.3.0-rc.4` 指南一节（13 条）——Agent 工厂 `start`、`agent/request-finish` 取代 `agent/request-error`、压缩、启动凭据、CUA `normalized` 坐标与系统输入、worktree 拆分、会话目录读取、持久化删除成员、SSH 超时、子代理结果、工具注册表选择器——都没有触及本插件监听或注册的表面；已安装的指南索引里没有 `v0.3.0-rc.5` 一节。通知逻辑无源码改动。 |
 | **`0.6.6`** | `>=0.1.7-rc.1 <0.3.1` | 声明兼容 DeepSeek Harness `>=0.1.7-rc.1 <0.3.1`——`0.3.1` 以下的所有版本，含预发布版——官方再发 `0.3.0` 的 RC 不再需要插件跟着发版。已在 `0.3.0-rc.4` 上实测启动。逐包比对了 `0.3.0-rc.2` → `0.3.0-rc.4` 的 12 个包：除版本号外随包 `.js` 一处未变（`dsh-client-ui-settings-general` 的客户端包只带了它显示的宿主版本常量）；其余差异只有 `package.json` 里的版本号与依赖版本钉。`0.3.0-rc.2` → `0.3.0-rc.3` → `0.3.0-rc.4` 的升级指南新增 4 条——Chat 预设的工具集与工作目录提示、Computer Use 默认提供内置 `computer-use` 技能、Computer Use 默认开启、旧 CUA 构建产物清理——都不是本插件注册或读取的表面。Cordis `4.2.0` → `4.2.1`、schemastery `3.20.0` → `3.20.1` 是补丁版，源码未变。发版闸门改为范围式：`dshReleases` 只记录实测启动过的版本，是证据而不是边界，也不再要求它的最后一行就是实测运行时。通知逻辑无源码改动。 |
 | **`0.6.5`** | `0.3.0-rc.2` | 声明兼容 DSH `0.3.0-rc.2`。`dsh.engines.dsh` 本来就接纳它——它是范围自身上限的预发布版本——所以本次只多一条 `dshReleases` 记录。逐包比对了 `0.3.0-rc.1` → `0.3.0-rc.2` 的 12 个包：绑定的 8 个客户端与宿主包，加上 `dsh-client-ui-slots`、`dsh-client-ui-primitives`、`dsh-settings` 与 `dsh-client-store`。除版本号外，随包发布的 `.js` 一处未变；其余差异只有 README 把失效的 `.agents/notes` 链接改指向 `docs/subsystems/slots.md`，以及随这些注释变化的 source map。宿主的 Cordis `4.2.0`、schemastery `3.20.0` 与 React `19.3.1` 均未变动。`0.3.0-rc.1` → `0.3.0-rc.2` 的升级指南只有一条：Computer use 从可选 bundle 改为内置 `ui-cua.enabled` 设置并退役 `@deepseek-ai/dsh-cua-bundle`，本插件从未引用其中任何一个。`npm test` 现在会把发版闸门跑在已提交的文件上，半完成状态的发版会直接让常规测试失败。通知逻辑无源码改动。 |
 | **`0.6.4`** | `0.3.0-rc.1` | 声明兼容 DSH `0.3.0-rc.1`。`dsh.engines.dsh` 本来就接纳它——它是范围自身上限的预发布版本——所以本次只多一条 `dshReleases` 记录。8 个绑定包在 `0.3.0-alpha.1` → `0.3.0-rc.1` 之间除自身版本号外逐字节相同（`dsh-client-ui-settings-general` 的客户端包只改了它显示的版本常量），页面仍然提供 React `19.3.1`。宿主的 Cordis `4.2.0-alpha.4` → `4.2.0`、schemastery `3.20.0-alpha.4` → `3.20.0` 转为正式版，源码零改动：只有清单里的版本号变了。发版闸门现在会拒绝比 `scripts/host-runtime.mjs` 实测运行时更新的 `dshReleases` 行。通知逻辑无源码改动。 |
@@ -184,8 +185,8 @@ npm run host:smoke -- /path/to/node_modules/@deepseek-ai/dsh  # 用该安装自�
 发版由 tag 驱动。更新 `package.json` 与锁文件根版本、同步中英文 README 和 DSH 声明、将对应 CHANGELOG 段落移出 `Unreleased`、编写 `release-notes/v<版本>.md` 后，推送发版提交与 tag：
 
 ```sh
-git tag v0.6.6
-git push origin v0.6.6
+git tag v0.6.7
+git push origin v0.6.7
 ```
 
 发版工作流会运行 `npm run verify`、打包插件、通过 npm trusted publishing（OIDC）发布，并创建附带 tarball 与 sha256 的 GitHub Release。

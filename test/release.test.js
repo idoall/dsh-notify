@@ -7,7 +7,7 @@ const HOST = Object.freeze({ dsh: '0.2.2-alpha.3', react: '19.3.1', cordis: '4.2
 function fixture() {
   const version = '0.4.12';
   const host = { ...HOST };
-  const range = '>=0.1.7-rc.1 <0.3.1';
+  const range = '>=0.1.7-rc.1 <0.4.0';
   const manifest = {
     version,
     peerDependencies: {
@@ -117,20 +117,20 @@ test('release gate ties the compatibility claim to the range, not to the newest 
   // The range is the claim: a DSH release the range admits loads without a plugin release, so a newer
   // boot-verified row must not force the plugin version, the READMEs or the verified runtime forward.
   const data = fixture();
-  data.manifest.dsh.compatibility.dshReleases['0.3.0-rc.4'] = 'compatible';
-  data.manifest.dsh.compatibility.dshReleases['0.3.0'] = 'compatible';
+  data.manifest.dsh.compatibility.dshReleases['0.4.0-alpha.1'] = 'compatible';
+  data.manifest.dsh.compatibility.dshReleases['0.4.0-rc.1'] = 'compatible';
   assert.doesNotThrow(() => checkReleaseMetadata(data));
 });
 
 test('release gate requires the declared range to admit the verified host runtime', () => {
   const data = fixture();
-  data.manifest.dsh.engines.dsh = '>=0.2.3 <0.3.1';
+  data.manifest.dsh.engines.dsh = '>=0.2.3 <0.4.0';
   assert.throws(() => checkReleaseMetadata(data), /dsh\.engines\.dsh|verified host/);
 });
 
 test('release gate rejects a boot-verified row outside the declared range', () => {
   const data = fixture();
-  data.manifest.dsh.compatibility.dshReleases['0.3.1'] = 'compatible';
+  data.manifest.dsh.compatibility.dshReleases['0.4.0'] = 'compatible';
   assert.throws(() => checkReleaseMetadata(data), /does not admit/);
 });
 
@@ -156,12 +156,12 @@ test('release gate checks both README versions, badges, tables and commands', ()
 });
 
 test('release gate checks the range in the current release line, the table row and the Quick start', () => {
-  const stale = '>=0.1.7-rc.1 <0.3.0';
+  const stale = '>=0.1.7-rc.1 <0.3.1';
   for (const name of ['README.md', 'README.zh.md']) {
     for (const line of [/^Current release:.*$|^当前发布：.*$/m, /^\| \*\*`0\.4\.12`\*\* \|.*$/m, /^- (?:Supported DeepSeek Harness|支持的 DeepSeek Harness)[:：].*$/m]) {
       const data = fixture();
       const before = data.readmes[name];
-      data.readmes[name] = before.replace(line, (match) => match.replace('>=0.1.7-rc.1 <0.3.1', stale));
+      data.readmes[name] = before.replace(line, (match) => match.replace('>=0.1.7-rc.1 <0.4.0', stale));
       assert.notEqual(data.readmes[name], before, `${name}: the line under test must exist`);
       assert.throws(() => checkReleaseMetadata(data), new RegExp(name.replaceAll('.', '\\.')), `${name}: a stale range must be refused`);
     }

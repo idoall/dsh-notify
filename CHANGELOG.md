@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). GitHub Releases use the same bilingual layout as [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.1.6-alpha.1).
 
+## [0.6.7] - 2026-12-24
+
+### Changed
+
+- **Compatibility range moves to `>=0.1.7-rc.1 <0.4.0`.** `dsh.engines.dsh` and all four `@deepseek-ai/dsh-*` peers move their ceiling from `<0.3.1` to `<0.4.0`. Under the host's `includePrerelease` rule every `0.3.x` release and every `0.4.0` prerelease — `0.4.0-alpha.1` included — is admitted, while `0.4.0` and later are refused, so official `0.4.0` alphas and RCs load without another plugin release. `dsh.compatibility.dshReleases` adds `0.4.0-alpha.1` as boot evidence.
+- **Host runtime peers admit the alpha line.** Cordis `4.2.2-alpha.3` and schemastery `3.20.2-alpha.3` are prereleases of a newer version tuple, which the old `^4.2.0-alpha.2` / `^3.20.0-alpha.2` branches cannot admit; both peer ranges gain a prerelease branch (`^4.2.2-alpha.3`, `^3.20.2-alpha.3`), and `scripts/host-runtime.mjs` now names DSH `0.4.0-alpha.1` with those host versions. React stays `19.3.1`.
+
+### Verified
+
+- Static checks, **151 automated tests**, build and package checks pass.
+- Host smoke on `0.4.0-alpha.1`: the compatibility verdict accepted and declared, seven `auth: 'required'` routes registered, `/health`, `/config`, `/sounds` and `/update` answered `200`, and disposal returned the fiber to inactive with every route removed.
+- Twelve bound packages were diffed across `0.3.0-rc.4` → `0.4.0-alpha.1`. `dsh-client-ui-slots` and `dsh-settings` changed only in docs, i18n and dependency pins; `dsh-client-ui-session` additionally renames `uiSession.x` sub-service keys to `uiSession:x` (the plugin reads the plain `uiSession.pendingInteractions` member, unchanged); `dsh-jobs` adds `JobRegistry.detach()`, the `'detached'` event and `description`/`attached` registration fields, all additive (`onJobDone` is unchanged); the WebServer `WebRoute` contract (`kind`, `path`, `auth`, `handler`) is unchanged; the renderer/layout/settings/settings-general bundles still register the `settings.section` and `shell.overlay` seats and the `data-conversation-scroll` / `data-conversation-content` / `data-sidebar-collapsed` hooks the overlay measures.
+- Upgrade guides were read item by item. The installed index has a `v0.3.0-rc.4` section with 13 entries — Agent factory `start`, `agent/request-finish` replacing `agent/request-error`, compaction retention and summary room, credentials required at startup, CUA `normalized` coordinates and system input, worktree split, session directory readers, persistence deletion members, SSH timeout, subagent results and the tool registry selector; the plugin listens to `session/event` only, uses none of these surfaces, and passes `ctx.on` no boolean `prepend` shorthand. The index has **no `v0.3.0-rc.5` section**, so that step could not be read from docs; the actual `0.4.0-alpha.1` package diff and the host smoke stand in for it. The `v0.4.0-alpha.1` section describes breaks made after `0.4.0-alpha.1` (Cordis `:` service keys, `EventOptions`, `JobRegistry.detach`, workspace environments and more), which this installed release does not contain. Notification behaviour is unchanged.
+
 ## [0.6.6] - 2026-12-20
 
 ### Changed
